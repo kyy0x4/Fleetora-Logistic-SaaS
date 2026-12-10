@@ -1,0 +1,728 @@
+openapi: 3.0.3
+info:
+  title: Fleet Monitoring API
+  version: 0.1.0
+  description: Kontrak REST awal. Endpoint ingestion GPS dijelaskan di android-contract.md.
+servers:
+  - url: https://api.example.com/v1
+security:
+  - bearerAuth: []
+paths:
+  /auth/me:
+    get:
+      summary: Data pengguna dan tenant yang aktif
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+  /tenants/{tenantId}/armada:
+    get:
+      summary: Daftar armada
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [aktif, offline, nonaktif]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArmadaList"
+    post:
+      summary: Tambah armada
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArmadaInput"
+      responses:
+        "201":
+          description: Dibuat
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /tenants/{tenantId}/liveview:
+    get:
+      summary: Posisi terakhir seluruh armada aktif
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  diperbarui_pada:
+                    type: string
+                    format: date-time
+                  armada:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PosisiArmada"
+  /tenants/{tenantId}/armada/{armadaId}/riwayat:
+    get:
+      summary: Riwayat rute per armada dan rentang tanggal (maks 31 hari)
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: armadaId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: dari
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: sampai
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: OK
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /tenants/{tenantId}/trip:
+    post:
+      summary: Buat trip
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TripInput"
+      responses:
+        "201":
+          description: Dibuat
+    get:
+      summary: Daftar trip dengan filter
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: tanggal
+          in: query
+          schema:
+            type: string
+            format: date
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+  /tenants/{tenantId}/trip/{tripId}/mulai:
+    post:
+      summary: Mulai trip. Ditolak jika status bukan TENKO_OK.
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /tenants/{tenantId}/trip/{tripId}/journal:
+    get:
+      summary: Journal checkpoint per trip
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Journal"
+  /tenants/{tenantId}/trip/{tripId}/checkpoint/{urutan}/input-manual:
+    post:
+      summary: Isi checkpoint yang gagal terdeteksi
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: urutan
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tiba_aktual, alasan]
+              properties:
+                tiba_aktual:
+                  type: string
+                  format: date-time
+                berangkat_aktual:
+                  type: string
+                  format: date-time
+                alasan:
+                  type: string
+      responses:
+        "200":
+          description: OK
+  /tenants/{tenantId}/leadtime/dashboard:
+    get:
+      summary: Ringkasan ontime dan delay
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: dari
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: sampai
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: customerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: groupBy
+          in: query
+          schema:
+            type: string
+            enum: [hari, customer, rute, driver]
+      responses:
+        "200":
+          description: OK
+  /tenants/{tenantId}/leadtime-standar:
+    get:
+      summary: Daftar standar leadtime
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      responses:
+        "200":
+          description: OK
+    post:
+      summary: Tambah standar leadtime. Hanya berlaku untuk trip baru.
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, durasiMenit, berlakuMulai]
+              properties:
+                customerId:
+                  type: string
+                  format: uuid
+                ruteId:
+                  type: string
+                  format: uuid
+                durasiMenit:
+                  type: integer
+                  minimum: 1
+                toleransiMenit:
+                  type: integer
+                  default: 15
+                berlakuMulai:
+                  type: string
+                  format: date-time
+      responses:
+        "201":
+          description: Dibuat
+  /tenants/{tenantId}/eco-driving/dashboard:
+    get:
+      summary: Ringkasan eco driving
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: dari
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: sampai
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: groupBy
+          in: query
+          schema:
+            type: string
+            enum: [driver, armada, hari, jenis]
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Label-Sumber:
+              description: Berisi "estimasi" jika data berasal dari smartphone
+              schema:
+                type: string
+  /tenants/{tenantId}/eco-driving/event:
+    get:
+      summary: Riwayat pelanggaran eco driving
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: jenis
+          in: query
+          schema:
+            type: string
+            enum: [AKSELERASI, PENGEREMAN, TIKUNGAN, KECEPATAN, IDLE]
+        - name: driverId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+  /tenants/{tenantId}/co2/dashboard:
+    get:
+      summary: Ringkasan emisi CO2 (estimasi)
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: dari
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: sampai
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_co2_kg:
+                    type: number
+                  co2_per_km:
+                    type: number
+                  metode:
+                    type: string
+                  sumber:
+                    type: string
+                    enum: [smartphone, dedicated, campuran]
+  /tenants/{tenantId}/tenko/template:
+    get:
+      summary: Template checksheet aktif
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      responses:
+        "200":
+          description: OK
+  /tenants/{tenantId}/tenko/sesi:
+    post:
+      summary: Simpan sesi tenko. Hasil dinilai otomatis oleh server.
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenkoSesiInput"
+      responses:
+        "201":
+          description: Dibuat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenkoSesiResult"
+    get:
+      summary: Daftar sesi tenko
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: tanggal
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: driverId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+  /tenants/{tenantId}/tenko/sesi/{sesiId}/revisi:
+    post:
+      summary: Koreksi hasil tenko. Membuat revisi baru, tidak menimpa.
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: sesiId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alasan, item]
+              properties:
+                alasan:
+                  type: string
+                item:
+                  type: array
+                  items:
+                    type: object
+      responses:
+        "201":
+          description: Revisi dibuat
+  /tenants/{tenantId}/tenko/kepatuhan:
+    get:
+      summary: Dashboard kepatuhan tenko
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: dari
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: sampai
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: OK
+  /tenants/{tenantId}/trip/{tripId}/keputusan:
+    post:
+      summary: Keputusan supervisor untuk trip yang ditahan
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: tripId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keputusan, alasan]
+              properties:
+                keputusan:
+                  type: string
+                  enum: [LANJUT, BATAL, TUNDA]
+                alasan:
+                  type: string
+      responses:
+        "201":
+          description: Dicatat
+  /tenants/{tenantId}/ekspor:
+    post:
+      summary: Buat ekspor laporan (PDF atau Excel)
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jenis, format, dari, sampai]
+              properties:
+                jenis:
+                  type: string
+                  enum: [leadtime, eco_driving, co2, tenko]
+                format:
+                  type: string
+                  enum: [pdf, xlsx]
+                dari:
+                  type: string
+                  format: date
+                sampai:
+                  type: string
+                  format: date
+      responses:
+        "202":
+          description: Ekspor diproses, ambil hasil di URL status
+  /tenants/{tenantId}/audit-log:
+    get:
+      summary: Lihat audit log (baca saja)
+      parameters:
+        - $ref: "#/components/parameters/TenantId"
+        - name: dari
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: sampai
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    TenantId:
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+  responses:
+    ValidationError:
+      description: Data tidak valid
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: Konflik status atau data
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      description: Format error standar RFC 7807
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+    Me:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        nama:
+          type: string
+        role:
+          type: string
+          enum: [ADMIN_KLIEN, DISPATCHER, MANAJER_OPERASIONAL, PETUGAS_TENKO, AUDITOR, DRIVER]
+        tenants:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              nama:
+                type: string
+    ArmadaInput:
+      type: object
+      required: [platNomor, jenis]
+      properties:
+        platNomor:
+          type: string
+        jenis:
+          type: string
+        konsumsiKmPerLiter:
+          type: number
+    ArmadaList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+        nextCursor:
+          type: string
+    PosisiArmada:
+      type: object
+      properties:
+        armadaId:
+          type: string
+          format: uuid
+        platNomor:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        kecepatanKmh:
+          type: number
+        statusTrip:
+          type: string
+        statusKoneksi:
+          type: string
+          enum: [aktif, offline]
+        waktuKejadian:
+          type: string
+          format: date-time
+    TripInput:
+      type: object
+      required: [ruteId, armadaId, driverId, jadwalMulai]
+      properties:
+        ruteId:
+          type: string
+          format: uuid
+        armadaId:
+          type: string
+          format: uuid
+        driverId:
+          type: string
+          format: uuid
+        jadwalMulai:
+          type: string
+          format: date-time
+    Journal:
+      type: object
+      properties:
+        tripId:
+          type: string
+          format: uuid
+        status:
+          type: string
+        checkpoints:
+          type: array
+          items:
+            type: object
+            properties:
+              urutan:
+                type: integer
+              nama:
+                type: string
+              targetWaktu:
+                type: string
+                format: date-time
+              tibaAktual:
+                type: string
+                format: date-time
+              statusOntime:
+                type: string
+                enum: [ONTIME, DELAY, EARLY, PERLU_INPUT]
+              selisihMenit:
+                type: integer
+    TenkoSesiInput:
+      type: object
+      required: [driverId, tanggal, templateId, jawaban, diisiOleh]
+      properties:
+        driverId:
+          type: string
+          format: uuid
+        tripId:
+          type: string
+          format: uuid
+        tanggal:
+          type: string
+          format: date
+        templateId:
+          type: string
+          format: uuid
+        jawaban:
+          type: array
+          items:
+            type: object
+            required: [itemId, nilai]
+            properties:
+              itemId:
+                type: string
+                format: uuid
+              nilai:
+                description: Tipe mengikuti definisi item
+        diisiOleh:
+          type: string
+          format: uuid
+        idempotencyKey:
+          type: string
+    TenkoSesiResult:
+      type: object
+      properties:
+        sesiId:
+          type: string
+          format: uuid
+        hasil:
+          type: string
+          enum: [NORMAL, PERHATIAN, ABNORMAL]
+        statusTrip:
+          type: string
+        berlakuSampai:
+          type: string
+          format: date-time
