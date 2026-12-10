@@ -2,70 +2,56 @@
 
 Updated: 2026-12-10
 
-This is a continuation note for a new Copilot session. Read it before continuing Fleetora UI work, then inspect the current source rather than assuming this note is newer than the code.
+This is a continuation note for a new session. Read it before continuing Fleetora UI work, then inspect the current source rather than assuming this note is newer than the code.
 
 ## Project
 
 - Workspace: `Logistik SaaS Project`
 - Web app: `apps/web`
+- API app: `apps/api` (NestJS starter endpoints: `GET /v1/dashboard`, `POST /v1/checkpoint-status`)
 - Preview: `http://localhost:5173/`
 - Build check: `npm run build --prefix apps/web`
 
 ## User direction and decisions
 
-1. The user first asked to install/use Impeccable and redesign Fleetora using an ocean palette from a supplied image.
-2. Several early visual directions were rejected. The user later approved a dashboard reference image and asked to match it closely while preserving Fleetora-specific operations: Leadtime, Liveview, Eco Driving, Tenko, and related logistics activity.
-3. Keep both night and light themes. Theme preference is persisted in `localStorage`.
-4. Use OpenStreetMap for maps.
-5. Do **not** use or edit `DESIGN.md` as the design source. Follow the user's approved reference and the Impeccable skill's applicable guidance instead.
-6. The user approved the dashboard direction, then asked to remove the colored/frame-like edges so it reads as a full-bleed web dashboard, make navigation dropdowns mutually exclusive, and improve animation.
-7. The icon library is Lucide via `lucide-react`.
+1. Early visual directions (including an Apple Liquid Glass / SVG displacement refraction experiment and Lavender / Ocean-Arctic-Neutral palette trials) were explored and then replaced because they felt too busy ("terlalu rame").
+2. The user uploaded and approved the calm matte dark charcoal `TransGlobal — Tracking Orders List` reference (`media_1796920976693_f6dcaad8.webp`) and asked to match its clean composition while preserving Fleetora-specific operations: Leadtime, Liveview, Eco Driving, Tenko, and related logistics activity.
+3. Keep both night (`#111211` / `#191a18` + warm coral `#f38d68`) and light (`#f6f5f2` / `#ffffff` + warm coral `#ea7652`) themes. Theme preference is persisted in `localStorage`.
+4. Use OpenStreetMap via Leaflet (`react-leaflet`) for maps, and Lucide via `lucide-react` for icons.
+5. Unify typography across the entire app (`Jost` for headings/KPI numbers, `Archivo` at consistent `10px–11px` sizing for controls, dropdowns, tables, and form fields) and replace native `<select>` / `window.alert()` with themed in-app components (`SelectMenu`, Bell Alert Log popover, and `ToastNoticeBanner`).
+6. User explicitly requested updating both `FLEETORA_SESSION_HANDOFF.md` and `MD/02-design/DESIGN.md` to reflect the approved design system.
 
 ## Current UI and implementation
 
-The dashboard includes a top navigation shell, operations KPIs, Leadtime heatmap, trip checkpoint timeline, OpenStreetMap live map, and recent-activity table. Module screens, filters, search, export, and theme controls are already present.
-
-Recent refinements:
-
-- Removed outer padding, gradient, frame border, radius, and shadow so the dashboard fills the viewport in both themes.
-- Added the shared `name` to navigation `<details>` groups so opening another group closes the previous one; selecting a menu item also closes it.
-- Added a shared animated active-navigation indicator, short dropdown/mobile-menu entrance, and route-selection feedback that updates the trip timeline and selected map marker together.
-- Added selected-trip row highlighting and reduced page transitions to a brief opacity change.
-- Honored reduced-motion preferences with `useReducedMotion` and CSS `prefers-reduced-motion` rules. Reduced-motion capture reported no animations.
+- **Topbar (`apps/web/src/main.tsx`)**: Full-bleed sticky header with `Fleetora` brand, centered pill navigation with exclusive `<details name="fleetora-navigation-groups">` dropdowns and coral active indicator dots, circular Search/Bell/Theme buttons, themed Bell **Log Peringatan** popover (`fleetora-alert-popover`), and `Rina Sari` profile pill.
+- **Dashboard (`apps/web/src/main.tsx`)**:
+  - Overview heading (`Tracking Armada`) + 3 KPI blocks (`Total Armada`, `Trip Aktif`, `Leadtime Ontime`) with inline trend deltas.
+  - Pill command bar (`Operasional Armada · Data demo`, `7 trip perlu perhatian`, filter toggle, CSV export with toast feedback, and coral `Buka Liveview` CTA).
+  - 3-column workspace:
+    1. `Leadtime`: interactive `Hari | Minggu | Bulan | Kuartal` switcher, 3 summary stats, and 7×14 rounded-tile heatmap.
+    2. `Riwayat perjalanan`: trip ID + status badge, checkpoint timeline, and `Rute` / `Estimasi tiba (ETA)` rows.
+    3. Right stack: OpenStreetMap `Liveview` card with `Maximize2` expand trigger + separate `Driver · Armada` summary card (`fleetora-courier-card`) with quick links to `Journal Trip` and `Liveview`.
+  - `Aktivitas terbaru`: aligned header row with `Trip | Eco Driving | Tenko` pill tabs, search input, themed `SelectMenu` status filter, row counter, and rounded table surface.
+- **Module Screens (`apps/web/src/components/screens.tsx`)**:
+  - `TableView`, `Liveview`, `Journal`, `TenkoForm`, `TenkoDashboard`, `Analytics`, and `SettingsView` all share unified `Jost` + `Archivo` typography and CSS theme variables (stale `#16314A`/`#2E4F6B`/`#A9BDC9` color classes removed).
+  - All dropdowns (`FilterBar` Status & Customer, `Liveview` Status, `Analytics` Period & Customer, and `Input Tenko` Driver selector) use `SelectMenu` (`apps/web/src/components/ui/select-menu.tsx`) with uniform `11px` font sizing and themed popovers.
+  - All `window.alert(...)` placeholders were replaced with `ToastNoticeBanner` (`apps/web/src/components/ui/alert-log.tsx`), and `FilterBar` search/dropdowns and CSV export in `TableView` and `Liveview` are interactive.
 
 ## Important files
 
-- `apps/web/src/main.tsx` — shell, navigation, trip selection, motion, dashboard content.
-- `apps/web/src/index.css` — themes, full-bleed layout, dropdown and motion styles, responsive and reduced-motion behavior.
-- `apps/web/src/components/screens.tsx` — module screens.
+- `apps/web/src/main.tsx` — shell, topbar, Bell alert log, dashboard layout, trip selection, toast state.
+- `apps/web/src/index.css` — matte charcoal night & warm light themes, responsive layout, `SelectMenu`, `AlertLog`, `ToastNoticeBanner`, and reduced-motion rules.
+- `apps/web/src/components/screens.tsx` — module screens (`Liveview`, `Journal Trip`, `Input Tenko`, `Dashboard Tenko`, `Leadtime`, `Eco Driving`, `Emisi CO₂`, `Settings`, `TableView`).
+- `apps/web/src/components/ui/select-menu.tsx` — themed custom dropdown component (`SelectMenu`).
+- `apps/web/src/components/ui/alert-log.tsx` — alert log items & `ToastNoticeBanner` component.
 - `apps/web/src/components/ui/button.tsx` and `apps/web/src/components/ui/badge.tsx` — shared themed controls.
-- `.impeccable/surfaces/apps-web-src-main-tsx.md` — visual direction contract from the approved reference; it does not rely on `DESIGN.md`.
-- `.github/skills/impeccable/reference/animate.md` — motion guidance.
-- `.github/skills/impeccable/reference/craft-floor.md` — re-read immediately before any further UI edit.
+- `MD/02-design/DESIGN.md` — updated design specification matching the current approved system.
 
-## Verification at handoff
+## Verification
 
-- `npm run build --prefix apps/web` passed after the latest UI changes.
-- Browser check confirmed navigation groups are exclusive and selecting an item closes its dropdown.
-- Mobile check at 390×844 reported document width 390px (no horizontal overflow); the mobile navigation also kept only one group open.
-- OpenStreetMap tiles loaded in the dashboard; the latest browser check found 9 loaded tiles.
-- Motion capture completed for normal and reduced-motion navigation. Normal motion used a 160ms dropdown entrance; reduced motion reported duration 0 and no animations.
-- Desktop and mobile screenshots were inspected. Temporary captures were cleaned up.
-- The shared preview was left on the Dashboard with the first trip selected. The observed theme was light.
-
-## Cleanup completed
-
-After the user approved the audit, removed these unreferenced starter assets and generated cache:
-
-- `apps/web/src/counter.ts`
-- `apps/web/src/assets/hero.png`
-- `apps/web/src/assets/typescript.svg`
-- `apps/web/src/assets/vite.svg`
-- `apps/web/public/icons.svg`
-- `apps/web/tsconfig.tsbuildinfo`
-
-The now-empty `apps/web/src/assets` directory was removed. The web build passed after cleanup; `tsconfig.tsbuildinfo` was removed again after the build regenerated it. Dependencies, `dist`, product/design documentation, and Impeccable project state were retained.
+- `npm run build --prefix apps/web` passed after the latest edits (`tsc -b && vite build`).
+-Note: Chrome DevTools MCP could not attach (`DevToolsActivePort` missing because remote debugging was not active in Chrome), so live browser inspection of the latest edits should be checked directly at `http://localhost:5173/`.
 
 ## Resume guidance
 
-Start from the user's latest request in the new session. Preserve the approved dashboard direction, night/light themes, OpenStreetMap, and existing functionality. Do not introduce or edit `DESIGN.md`. Before changing UI, inspect the current files and re-read `craft-floor.md`; then run the web build and verify the rendered result at desktop and mobile sizes.
+Before changing UI, inspect the current source files (`apps/web/src/main.tsx`, `apps/web/src/components/screens.tsx`, `apps/web/src/index.css`) and `MD/02-design/DESIGN.md`, preserve the matte charcoal/warm light design, `SelectMenu`, `AlertLog`/`ToastNoticeBanner`, OpenStreetMap, and `Jost`/`Archivo` typography, and run `npm run build --prefix apps/web` after edits.

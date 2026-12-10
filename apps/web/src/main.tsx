@@ -3,14 +3,22 @@ import ReactDOM from 'react-dom/client'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { AnimateUIProvider } from '@animate-ui/react/provider'
 import {
-  Activity, ArrowUpRight, Bell, CalendarDays, ChartNoAxesCombined, Check,
-  ChevronDown, CircleAlert, CircleGauge, ClipboardCheck, Download, LayoutDashboard,
-  Leaf, MapPin, Menu, Moon, Route, Search, Settings, SlidersHorizontal, Sun,
-  TableProperties, Truck, UserRound, Users, X,
+  Activity, ArrowDownRight, ArrowRightLeft, ArrowUpRight, Bell, CalendarDays,
+  ChartNoAxesCombined, Check, ChevronDown, CircleAlert, CircleGauge, ClipboardCheck,
+  Clock, Download, LayoutDashboard, Leaf, MapPin, Maximize2, Menu, Moon, Route,
+  Search, Settings, SlidersHorizontal, Sun, TableProperties, Truck, UserRound, Users, X,
 } from 'lucide-react'
 import './index.css'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SelectMenu } from '@/components/ui/select-menu'
+import {
+  defaultAlertLogs,
+  ToastNoticeBanner,
+  type AlertLogItem,
+  type AlertLogTone,
+  type ToastNotice,
+} from '@/components/ui/alert-log'
 import { FleetoraScreen } from '@/components/screens'
 import type { FleetVehicle } from '@/components/fleet-map'
 
@@ -49,6 +57,14 @@ const leadtimeHeatmap = [
 ]
 
 const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+
+type LeadtimeRange = 'Hari' | 'Minggu' | 'Bulan' | 'Kuartal'
+const leadtimeStatsByRange: Record<LeadtimeRange, { ontime: string; avg: string; max: string; shift: number }> = {
+  Hari: { ontime: '88%', avg: '3j 32m', max: '4j 05m', shift: 2 },
+  Minggu: { ontime: '86%', avg: '3j 48m', max: '4j 12m', shift: 0 },
+  Bulan: { ontime: '84%', avg: '3j 55m', max: '4j 28m', shift: 5 },
+  Kuartal: { ontime: '87%', avg: '3j 44m', max: '4j 19m', shift: 9 },
+}
 
 type ActivityTab = 'Trip' | 'Eco Driving' | 'Tenko'
 type ActivityRow = {
@@ -118,12 +134,25 @@ function App() {
   const [theme, setTheme] = React.useState<'night' | 'light'>(() => localStorage.getItem('fleetora-theme') === 'light' ? 'light' : 'night')
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false)
   const [selectedTripId, setSelectedTripId] = React.useState(trips[0].id)
+  const [leadtimeRange, setLeadtimeRange] = React.useState<LeadtimeRange>('Minggu')
   const [activityTab, setActivityTab] = React.useState<ActivityTab>('Trip')
   const [searchTerm, setSearchTerm] = React.useState('')
   const [statusFilter, setStatusFilter] = React.useState('Semua status')
   const [filtersVisible, setFiltersVisible] = React.useState(false)
+  const [alertLogOpen, setAlertLogOpen] = React.useState(false)
+  const [alertLogs, setAlertLogs] = React.useState<AlertLogItem[]>(defaultAlertLogs)
+  const [toast, setToast] = React.useState<ToastNotice | null>(null)
   const searchInputRef = React.useRef<HTMLInputElement>(null)
   const mainNavRef = React.useRef<HTMLElement>(null)
+  const alertLogRef = React.useRef<HTMLDivElement>(null)
+
+  const notify = React.useCallback((title: string, detail: string, tone: AlertLogTone = 'info', target?: string) => {
+    setToast({ id: Date.now(), title, detail, tone })
+    setAlertLogs((prev) => [
+      { id: `LOG-${Date.now().toString().slice(-4)}`, title, detail, time: 'Baru saja', tone, target },
+      ...prev.slice(0, 7),
+    ])
+  }, [])
 
   React.useEffect(() => {
     localStorage.setItem('fleetora-theme', theme)
@@ -140,18 +169,20 @@ function App() {
       }
 
       if (!event.target.closest('.fleetora-main-nav')) setMobileNavOpen(false)
+      if (!alertLogRef.current?.contains(event.target)) setAlertLogOpen(false)
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
 
       const openGroup = mainNavRef.current?.querySelector<HTMLDetailsElement>('details[open]')
-      if (!openGroup && !mobileNavOpen) return
+      if (!openGroup && !mobileNavOpen && !alertLogOpen) return
 
       mainNavRef.current?.querySelectorAll<HTMLDetailsElement>('details[open]').forEach((group) => {
         group.open = false
       })
       setMobileNavOpen(false)
+      setAlertLogOpen(false)
       openGroup?.querySelector('summary')?.focus()
     }
 
@@ -161,11 +192,13 @@ function App() {
       document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [mobileNavOpen])
+  }, [mobileNavOpen, alertLogOpen])
 
   const selectedTrip = trips.find((trip) => trip.id === selectedTripId) ?? trips[0]
   const selectedVehicle = fallbackArmada.find((vehicle) => vehicle.plate === selectedTrip.plate) ?? fallbackArmada[0]
   const checkpoints = tripCheckpoints[selectedTrip.id] ?? []
+  const activeLeadtime = leadtimeStatsByRange[leadtimeRange]
+  const driverInitials = selectedVehicle.driver.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   const visibleRows = activityRows[activityTab].filter((row) => {
     const matchesSearch = `${row.id} ${row.subject} ${row.detail} ${row.plate} ${row.driver}`.toLowerCase().includes(searchTerm.toLowerCase())
     return matchesSearch && (statusFilter === 'Semua status' || row.status === statusFilter)
@@ -174,6 +207,7 @@ function App() {
   const navigate = (nextMenu: string) => {
     setMenu(nextMenu)
     setMobileNavOpen(false)
+    setAlertLogOpen(false)
   }
 
   const exportActivity = () => {
@@ -188,6 +222,7 @@ function App() {
     link.download = `fleetora-${activityTab.toLowerCase().replaceAll(' ', '-')}-demo.csv`
     link.click()
     URL.revokeObjectURL(url)
+    notify('Ekspor CSV selesai', `${visibleRows.length} baris aktivitas ${activityTab} berhasil diunduh.`, 'success')
   }
 
   return (
@@ -214,6 +249,7 @@ function App() {
                     transition={prefersReducedMotion ? { duration: .01 } : { type: 'spring', stiffness: 420, damping: 36 }}
                   />
                 )}
+                {menu === 'Dashboard' && <span className="fleetora-nav-dot" aria-hidden="true" />}
                 <span>Dashboard</span>
               </button>
               {navGroups.slice(1).map((group) => {
@@ -229,6 +265,7 @@ function App() {
                           transition={prefersReducedMotion ? { duration: .01 } : { type: 'spring', stiffness: 420, damping: 36 }}
                         />
                       )}
+                      {active && <span className="fleetora-nav-dot" aria-hidden="true" />}
                       <span>{group.label}</span><ChevronDown size={13} aria-hidden="true" />
                     </summary>
                     <div className="fleetora-nav-menu">
@@ -258,25 +295,74 @@ function App() {
               <Button
                 variant="ghost"
                 size="icon"
+                className="fleetora-icon-circle"
                 aria-label="Cari aktivitas"
                 onClick={() => {
                   navigate('Dashboard')
                   window.requestAnimationFrame(() => searchInputRef.current?.focus())
                 }}
               >
-                <Search size={18} />
+                <Search size={17} />
               </Button>
-              <Button variant="ghost" size="icon" aria-label="Lihat trip yang perlu perhatian" onClick={() => navigate('Ringkasan Trip')} className="relative">
-                <Bell size={18} /><span className="fleetora-notification-dot" />
-              </Button>
+              <div ref={alertLogRef} className="fleetora-alert-wrap">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="fleetora-icon-circle relative"
+                  aria-label="Buka log peringatan operasional"
+                  aria-expanded={alertLogOpen}
+                  aria-haspopup="dialog"
+                  onClick={() => setAlertLogOpen((prev) => !prev)}
+                >
+                  <Bell size={17} /><span className="fleetora-notification-dot" />
+                </Button>
+                {alertLogOpen && (
+                  <div className="fleetora-alert-popover" role="dialog" aria-label="Log peringatan operasional">
+                    <div className="fleetora-alert-popover-head">
+                      <div>
+                        <b>Log peringatan</b>
+                        <small>{alertLogs.length} catatan terbaru · WIB</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="fleetora-alert-popover-link"
+                        onClick={() => navigate('Ringkasan Trip')}
+                      >
+                        Lihat trip <ArrowUpRight size={12} />
+                      </button>
+                    </div>
+                    <div className="fleetora-alert-popover-list">
+                      {alertLogs.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="fleetora-alert-item"
+                          onClick={() => {
+                            if (item.target) navigate(item.target)
+                            else setAlertLogOpen(false)
+                          }}
+                        >
+                          <span className={`fleetora-alert-tone is-${item.tone}`} aria-hidden="true" />
+                          <span className="fleetora-alert-item-copy">
+                            <b>{item.title}</b>
+                            <small>{item.detail}</small>
+                          </span>
+                          <span className="fleetora-alert-item-time">{item.time}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
               <Button
                 variant="ghost"
                 size="icon"
+                className="fleetora-icon-circle"
                 aria-label={theme === 'night' ? 'Aktifkan mode terang' : 'Aktifkan mode malam'}
                 aria-pressed={theme === 'light'}
                 onClick={() => setTheme(theme === 'night' ? 'light' : 'night')}
               >
-                {theme === 'night' ? <Sun size={18} /> : <Moon size={18} />}
+                {theme === 'night' ? <Sun size={17} /> : <Moon size={17} />}
               </Button>
               <button className="fleetora-profile" aria-label="Buka pengaturan akun" onClick={() => navigate('Pengaturan')}>
                 <span className="fleetora-avatar">RS</span>
@@ -286,13 +372,13 @@ function App() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="fleetora-mobile-toggle"
+                className="fleetora-mobile-toggle fleetora-icon-circle"
                 aria-label={mobileNavOpen ? 'Tutup navigasi' : 'Buka navigasi'}
                 aria-controls="fleetora-main-nav"
                 aria-expanded={mobileNavOpen}
                 onClick={() => setMobileNavOpen(!mobileNavOpen)}
               >
-                {mobileNavOpen ? <X size={19} /> : <Menu size={19} />}
+                {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
               </Button>
             </div>
           </div>
@@ -312,17 +398,25 @@ function App() {
                 <section className="fleetora-overview">
                   <div className="fleetora-page-heading">
                     <h1>Tracking<br />Armada</h1>
-                    <p>Rabu, 09 Desember 2026 <span>·</span> Waktu WIB <span className="fleetora-demo-label">Data demo</span></p>
                   </div>
                   <div className="fleetora-summary-metrics" aria-label="Ringkasan operasional">
                     {[
-                      { label: 'Total Armada', value: '38', change: '+4 dari kemarin', Icon: Truck },
-                      { label: 'Trip Aktif', value: '12', change: '7 perlu perhatian', Icon: MapPin },
-                      { label: 'Leadtime Ontime', value: '86%', change: '+3,2% dibanding kemarin', Icon: CircleGauge },
-                    ].map(({ label, value, change, Icon }) => (
+                      { label: 'Total Armada', value: '38', change: '+4 dari kemarin', positive: true, Icon: Truck },
+                      { label: 'Trip Aktif', value: '12', change: '7 perlu perhatian', positive: false, Icon: MapPin },
+                      { label: 'Leadtime Ontime', value: '86%', change: '+3,2%', positive: true, Icon: CircleGauge },
+                    ].map(({ label, value, change, positive, Icon }) => (
                       <article className="fleetora-summary-metric" key={label}>
-                        <span className="fleetora-summary-icon"><Icon size={19} strokeWidth={1.6} /></span>
-                        <span className="fleetora-summary-copy"><small>{label}</small><strong>{value}</strong><em>{change}</em></span>
+                        <span className="fleetora-summary-icon"><Icon size={20} strokeWidth={1.6} /></span>
+                        <span className="fleetora-summary-copy">
+                          <small>{label}</small>
+                          <span className="fleetora-summary-values">
+                            <strong>{value}</strong>
+                            <em className={positive ? 'is-positive' : 'is-negative'}>
+                              {change}
+                              {positive ? <ArrowUpRight size={11} aria-hidden="true" /> : <ArrowDownRight size={11} aria-hidden="true" />}
+                            </em>
+                          </span>
+                        </span>
                       </article>
                     ))}
                   </div>
@@ -330,109 +424,145 @@ function App() {
 
                 <section className="fleetora-command-bar" aria-label="Filter dan tindakan">
                   <div className="fleetora-date-button" role="group" aria-label="Periode 09 Desember 2026">
-                    <CalendarDays size={16} /><span>09 Desember 2026</span><ChevronDown size={13} />
+                    <span className="fleetora-command-icon"><CalendarDays size={16} /></span>
+                    <span className="fleetora-command-meta">
+                      <b>Operasional Armada · Data demo</b>
+                      <small>Rabu, 09 Desember 2026 · WIB</small>
+                    </span>
                   </div>
                   <button className="fleetora-alert-button" onClick={() => navigate('Ringkasan Trip')}>
                     <CircleAlert size={15} /><span>7 trip perlu perhatian</span>
                   </button>
                   <div className="fleetora-command-actions">
                     <Button variant="secondary" size="icon" aria-label={filtersVisible ? 'Sembunyikan filter' : 'Tampilkan filter'} onClick={() => setFiltersVisible(!filtersVisible)}>
-                      <SlidersHorizontal size={16} />
+                      <SlidersHorizontal size={15} />
                     </Button>
                     <Button variant="secondary" size="sm" onClick={exportActivity}><Download size={14} />Ekspor</Button>
-                    <Button size="sm" onClick={() => navigate('Liveview')}>Buka Liveview<ArrowUpRight size={14} /></Button>
+                    <Button size="sm" onClick={() => navigate('Liveview')}>Buka Liveview</Button>
                   </div>
                 </section>
 
                 <section className="fleetora-workspace-grid" aria-label="Ringkasan armada dan trip">
                   <article className="fleetora-panel fleetora-analytics-panel">
                     <div className="fleetora-panel-heading">
-                      <div><h2>Leadtime</h2><p>Perbandingan trip terhadap standar · 7 hari</p></div>
-                      <button className="fleetora-panel-more" aria-label="Buka analitik leadtime" onClick={() => navigate('Leadtime')}><ArrowUpRight size={16} /></button>
+                      <h2>Leadtime</h2>
+                      <div className="fleetora-panel-controls">
+                        <div className="fleetora-range-tabs" role="tablist" aria-label="Rentang waktu leadtime">
+                          {(['Hari', 'Minggu', 'Bulan', 'Kuartal'] as LeadtimeRange[]).map((range) => (
+                            <button
+                              key={range}
+                              role="tab"
+                              aria-selected={leadtimeRange === range}
+                              className={leadtimeRange === range ? 'is-active' : ''}
+                              onClick={() => setLeadtimeRange(range)}
+                            >
+                              {range}
+                            </button>
+                          ))}
+                        </div>
+                        <button className="fleetora-panel-more" aria-label="Buka analitik leadtime" onClick={() => navigate('Leadtime')}><ArrowUpRight size={15} /></button>
+                      </div>
                     </div>
                     <div className="fleetora-analytics-stats">
-                      <div><strong>86%</strong><small>Ontime</small></div>
-                      <div><strong>3j 48m</strong><small>Rata-rata</small></div>
-                      <div><strong>4j 12m</strong><small>Paling lama</small></div>
+                      <div><strong>{activeLeadtime.ontime}<ArrowUpRight size={13} aria-hidden="true" /></strong><small>Ontime</small></div>
+                      <div><strong>{activeLeadtime.avg}<ArrowUpRight size={13} aria-hidden="true" /></strong><small>Rata-rata</small></div>
+                      <div><strong>{activeLeadtime.max}<ArrowUpRight size={13} aria-hidden="true" /></strong><small>Paling lama</small></div>
                     </div>
                     <div className="fleetora-heatmap" role="img" aria-label="Heatmap persentase leadtime ontime selama tujuh hari. Data demo.">
                       {leadtimeHeatmap.map((row, rowIndex) => (
                         <div className="fleetora-heat-row" key={days[rowIndex]}>
                           <span>{days[rowIndex]}</span>
                           <div className="fleetora-heat-cells">
-                            {row.map((value, cellIndex) => (
-                              <span
-                                aria-hidden="true"
-                                className={`fleetora-heat-cell level-${Math.min(4, Math.floor(value / 20))}`}
-                                key={`${days[rowIndex]}-${cellIndex}`}
-                                title={`${days[rowIndex]} · ${value}% ontime · data demo`}
-                              />
-                            ))}
+                            {row.map((value, cellIndex) => {
+                              const shifted = Math.min(99, Math.max(20, value + (((cellIndex + activeLeadtime.shift) % 3) - 1) * 8))
+                              return (
+                                <span
+                                  aria-hidden="true"
+                                  className={`fleetora-heat-cell level-${Math.min(4, Math.floor(shifted / 20))}`}
+                                  key={`${days[rowIndex]}-${cellIndex}`}
+                                  title={`${days[rowIndex]} · ${shifted}% ontime · data demo`}
+                                />
+                              )
+                            })}
                           </div>
                         </div>
                       ))}
                     </div>
-                    <div className="fleetora-heat-legend"><span>Di bawah standar</span><i /><i /><i /><i /><span>Ontime</span></div>
                   </article>
 
                   <article className="fleetora-panel fleetora-history-panel">
                     <div className="fleetora-panel-heading">
-                      <div><h2>Riwayat perjalanan</h2><p>{selectedTrip.id} · {selectedTrip.status.replaceAll('_', ' ')}</p></div>
-                      <button className="fleetora-panel-more" aria-label="Buka detail trip" onClick={() => navigate('Journal Trip')}><ArrowUpRight size={16} /></button>
+                      <h2>Riwayat perjalanan</h2>
+                      <button className="fleetora-panel-more" aria-label="Buka detail trip" onClick={() => navigate('Journal Trip')}><ArrowUpRight size={15} /></button>
                     </div>
                     <motion.div
                       key={selectedTrip.id}
-                      initial={prefersReducedMotion ? false : { opacity: 0, filter: 'blur(3px)' }}
-                      animate={{ opacity: 1, filter: 'blur(0px)' }}
-                      transition={prefersReducedMotion ? { duration: .01 } : { duration: .2, ease: [0.16, 1, 0.3, 1] }}
+                      initial={prefersReducedMotion ? false : { opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={prefersReducedMotion ? { duration: .01 } : { duration: .18, ease: [0.16, 1, 0.3, 1] }}
                     >
                       <div className="fleetora-selected-trip">
-                        <span className="fleetora-selected-route-icon"><Truck size={16} /></span>
-                        <span><b>{selectedTrip.plate}</b><small>{selectedTrip.driver}</small></span>
+                        <span><small>ID Trip</small><b>{selectedTrip.id}</b></span>
                         <StatusBadge status={selectedTrip.status} />
                       </div>
                       <div className="fleetora-checkpoint-list">
                         {checkpoints.map((checkpoint, index) => (
-                          <div className={`fleetora-checkpoint ${checkpoint.status === 'BERIKUTNYA' ? 'is-upcoming' : ''}`} key={checkpoint.name}>
-                            <span className="fleetora-checkpoint-marker">{checkpoint.status === 'SELESAI' ? <Check size={11} /> : <i />}</span>
+                          <div className={`fleetora-checkpoint ${checkpoint.status === 'BERIKUTNYA' ? 'is-upcoming' : ''} ${checkpoint.status === 'DITAHAN' ? 'is-held' : ''}`} key={checkpoint.name}>
+                            <span className="fleetora-checkpoint-marker">{checkpoint.status === 'SELESAI' ? <Check size={9} /> : <i />}</span>
                             <span className="fleetora-checkpoint-copy"><b>{checkpoint.name}</b><small>{checkpoint.type}</small></span>
                             <span className="fleetora-checkpoint-time">{checkpoint.time}</span>
                             {index < checkpoints.length - 1 && <span className="fleetora-checkpoint-line" />}
                           </div>
                         ))}
                       </div>
-                      <div className="fleetora-trip-footer"><span>ETA</span><b>{selectedTrip.eta}</b><button onClick={() => navigate('Journal Trip')}>Detail trip <ArrowUpRight size={13} /></button></div>
+                      <div className="fleetora-trip-meta">
+                        <div className="fleetora-trip-meta-row">
+                          <span className="fleetora-trip-meta-icon"><ArrowRightLeft size={14} /></span>
+                          <span><small>Rute</small><b>{selectedTrip.route}</b></span>
+                        </div>
+                        <button className="fleetora-trip-meta-row is-clickable" onClick={() => navigate('Journal Trip')}>
+                          <span className="fleetora-trip-meta-icon"><Clock size={14} /></span>
+                          <span><small>Estimasi tiba (ETA)</small><b>{selectedTrip.eta}</b></span>
+                          <ArrowUpRight size={14} className="fleetora-trip-meta-arrow" />
+                        </button>
+                      </div>
                     </motion.div>
                   </article>
 
-                  <article className="fleetora-panel fleetora-map-panel">
-                    <div className="fleetora-panel-heading">
-                      <div><h2>Liveview</h2><p>Posisi armada simulasi</p></div>
-                      <button className="fleetora-panel-more" aria-label="Buka Liveview" onClick={() => navigate('Liveview')}><ArrowUpRight size={16} /></button>
-                    </div>
-                    <div className="fleetora-map fleetora-map-compact">
-                      <React.Suspense fallback={<div className="fleet-map-loading" role="status">Memuat OpenStreetMap…</div>}>
-                        <FleetMap vehicles={fallbackArmada} selectedPlate={selectedVehicle.plate} onSelect={(plate) => {
-                          const trip = trips.find((item) => item.plate === plate)
-                          if (trip) setSelectedTripId(trip.id)
-                        }} />
-                      </React.Suspense>
-                      <span className="fleetora-map-label"><i />Simulasi</span>
-                    </div>
-                    <div className="fleetora-map-footer">
-                      <span><i className="is-moving" />Bergerak</span>
-                      <span><i className="is-held" />Ditahan</span>
-                      <span><i className="is-offline" />Offline</span>
-                    </div>
-                    <button className="fleetora-map-selected" onClick={() => navigate('Liveview')}>
-                      <span className="fleetora-live-dot" /><span><b>{selectedVehicle.plate}</b><small>{selectedVehicle.location} · {selectedVehicle.speed} km/jam</small></span><ArrowUpRight size={14} />
-                    </button>
-                  </article>
+                  <div className="fleetora-right-stack">
+                    <article className="fleetora-panel fleetora-map-card">
+                      <div className="fleetora-map fleetora-map-compact">
+                        <React.Suspense fallback={<div className="fleet-map-loading" role="status">Memuat OpenStreetMap…</div>}>
+                          <FleetMap vehicles={fallbackArmada} selectedPlate={selectedVehicle.plate} onSelect={(plate) => {
+                            const trip = trips.find((item) => item.plate === plate)
+                            if (trip) setSelectedTripId(trip.id)
+                          }} />
+                        </React.Suspense>
+                        <span className="fleetora-map-label"><i />Simulasi</span>
+                        <button className="fleetora-map-expand" aria-label="Buka Liveview penuh" onClick={() => navigate('Liveview')}>
+                          <Maximize2 size={14} />
+                        </button>
+                      </div>
+                    </article>
+
+                    <article className="fleetora-panel fleetora-courier-card">
+                      <span className="fleetora-courier-avatar">{driverInitials}</span>
+                      <span className="fleetora-courier-copy">
+                        <small>Driver · {selectedVehicle.plate}</small>
+                        <b>{selectedVehicle.driver}</b>
+                        <em>{selectedVehicle.location} · {selectedVehicle.speed} km/jam</em>
+                      </span>
+                      <div className="fleetora-courier-actions">
+                        <button className="fleetora-panel-more" aria-label="Buka Journal Trip" onClick={() => navigate('Journal Trip')}><Route size={14} /></button>
+                        <button className="fleetora-panel-more" aria-label="Buka Liveview" onClick={() => navigate('Liveview')}><MapPin size={14} /></button>
+                      </div>
+                    </article>
+                  </div>
                 </section>
 
-                <section className="fleetora-panel fleetora-activity-panel">
+                <section className="fleetora-activity-section" aria-label="Aktivitas terbaru">
                   <div className="fleetora-activity-heading">
-                    <div className="fleetora-activity-title"><h2>Aktivitas terbaru</h2><span>1–{visibleRows.length} dari {visibleRows.length}</span></div>
+                    <div className="fleetora-activity-title"><h2>Aktivitas terbaru</h2></div>
                     <div className="fleetora-activity-tabs" role="tablist" aria-label="Jenis aktivitas">
                       {(['Trip', 'Eco Driving', 'Tenko'] as ActivityTab[]).map((tab) => (
                         <button key={tab} role="tab" aria-selected={activityTab === tab} className={activityTab === tab ? 'is-active' : ''} onClick={() => {
@@ -447,11 +577,22 @@ function App() {
                         <Search size={14} />
                         <input ref={searchInputRef} value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Cari aktivitas..." aria-label="Cari aktivitas" />
                       </label>
-                      {filtersVisible && <select aria-label="Filter status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                        <option>Semua status</option>
-                        {[...new Set(activityRows[activityTab].map((row) => row.status))].map((status) => <option key={status}>{status}</option>)}
-                      </select>}
-                      <button className="fleetora-activity-more" aria-label="Buka semua aktivitas" onClick={() => navigate(activityTab === 'Trip' ? 'Ringkasan Trip' : activityTab === 'Eco Driving' ? 'Eco Driving' : 'Riwayat Tenko')}><ArrowUpRight size={15} /></button>
+                      {filtersVisible && (
+                        <SelectMenu
+                          ariaLabel="Filter status"
+                          value={statusFilter}
+                          onChange={setStatusFilter}
+                          options={[
+                            'Semua status',
+                            ...[...new Set(activityRows[activityTab].map((row) => row.status))].map((status) => ({
+                              value: status,
+                              label: status.replaceAll('_', ' '),
+                            })),
+                          ]}
+                        />
+                      )}
+                      <span className="fleetora-activity-count">1–{visibleRows.length} dari {visibleRows.length}</span>
+                      <button className="fleetora-panel-more" aria-label="Buka semua aktivitas" onClick={() => navigate(activityTab === 'Trip' ? 'Ringkasan Trip' : activityTab === 'Eco Driving' ? 'Eco Driving' : 'Riwayat Tenko')}><ArrowUpRight size={14} /></button>
                     </div>
                   </div>
                   <div className="fleetora-table-wrap">
@@ -469,7 +610,10 @@ function App() {
                             <td>{row.driver}</td>
                             <td>{row.time}</td>
                             <td><StatusBadge status={row.status} /></td>
-                            <td><button className="fleetora-row-action" aria-label={`Buka detail ${row.id}`} onClick={() => navigate(activityTab === 'Trip' ? 'Journal Trip' : activityTab === 'Eco Driving' ? 'Eco Driving' : 'Riwayat Tenko')}><ArrowUpRight size={15} /></button></td>
+                            <td><button className="fleetora-row-action" aria-label={`Buka detail ${row.id}`} onClick={(event) => {
+                              event.stopPropagation()
+                              navigate(activityTab === 'Trip' ? 'Journal Trip' : activityTab === 'Eco Driving' ? 'Eco Driving' : 'Riwayat Tenko')
+                            }}><ArrowUpRight size={15} /></button></td>
                           </tr>
                         ))}
                         {visibleRows.length === 0 && <tr><td className="fleetora-empty-state" colSpan={7}>Tidak ada aktivitas yang cocok dengan pencarian ini.</td></tr>}
@@ -485,13 +629,14 @@ function App() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={prefersReducedMotion ? { duration: .01 } : { duration: .16, ease: [0.16, 1, 0.3, 1] }}
-                className="fleetora-module-content"
+                className={menu === 'Liveview' ? 'fleetora-liveview-host' : 'fleetora-module-content'}
               >
-                <FleetoraScreen name={menu} onNavigate={navigate} />
+                <FleetoraScreen name={menu} onNavigate={navigate} onNotify={notify} />
               </motion.div>
             )}
           </AnimatePresence>
         </main>
+        <ToastNoticeBanner toast={toast} onDismiss={() => setToast(null)} />
       </div>
     </div>
   )
