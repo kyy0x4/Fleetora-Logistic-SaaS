@@ -1727,6 +1727,99 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-badge-info { color: var(--info); border-color: color-mix(in srgb, var(--info) 30%, transparent); background: color-mix(in srgb, var(--info) 14%, transparent); }
 .fleetora-badge-neutral { color: var(--text-muted); border-color: var(--border); background: var(--surface-raised); }
 
+/* Login — poster operasional Swiss/functional: panel data live + form tegas,
+   sudut tajam, tanpa kartu melayang/ikon di input. Panel poster selalu gelap. */
+.fleetora-login { display: grid; grid-template-columns: minmax(420px, 1.15fr) minmax(360px, .85fr); min-height: 100vh; background: var(--surface); }
+.fleetora-login-poster {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 44px;
+  padding: 36px 48px 30px; overflow: hidden; color: #f4f4f1; background: #141412;
+  border-right: 1px solid rgba(255, 255, 255, .12);
+}
+.fleetora-login-poster-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.fleetora-login-logo-chip { display: inline-flex; padding: 9px 13px; background: #f6f5f2; border-radius: 2px; }
+.fleetora-login-logo-chip img { display: block; height: 30px; width: auto; }
+.fleetora-login-micro {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: #9a9b95;
+}
+.fleetora-login-micro.is-accent { color: var(--accent); }
+.fleetora-login-headline {
+  max-width: 11ch; margin-top: 16px; font-family: Jost, Archivo, sans-serif;
+  font-size: clamp(40px, 4.4vw, 62px); font-weight: 600; line-height: 1.02; letter-spacing: -.01em; color: #f4f4f1;
+}
+.fleetora-login-headline .is-num { color: var(--accent); font-variant-numeric: tabular-nums; }
+.fleetora-login-headsub { max-width: 42ch; margin-top: 18px; font-size: 13px; line-height: 1.65; color: #a6a7a1; }
+.fleetora-login-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-top: 1px solid rgba(255, 255, 255, .16); }
+.fleetora-login-stat { padding: 16px 14px 0 0; min-width: 0; }
+.fleetora-login-stat + .fleetora-login-stat { padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .16); }
+.fleetora-login-stat dt {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px; letter-spacing: .16em; text-transform: uppercase; color: #8b8c86;
+}
+.fleetora-login-stat dd { margin: 7px 0 0; font-family: Jost, Archivo, sans-serif; font-size: 27px; font-weight: 600; line-height: 1.05; color: #f4f4f1; font-variant-numeric: tabular-nums; }
+.fleetora-login-stat dd.is-text { font-size: 13px; font-weight: 500; line-height: 1.45; padding-top: 5px; }
+.fleetora-login-refdate { margin-top: 14px; }
+.fleetora-login-edge {
+  position: absolute; right: 14px; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px; letter-spacing: .3em; color: rgba(255, 255, 255, .34); white-space: nowrap;
+}
+.fleetora-login-formside { position: relative; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 56px clamp(24px, 5vw, 72px) 76px; background: var(--surface); }
+.fleetora-login-forminner { width: min(400px, 100%); margin-inline: auto; }
+.fleetora-login-kicker {
+  display: flex; align-items: center; gap: 10px;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent);
+}
+.fleetora-login-kicker::before { content: ""; width: 26px; height: 2px; background: var(--accent); flex: 0 0 auto; }
+.fleetora-login-title { margin-top: 14px; font-family: Jost, Archivo, sans-serif; font-size: 30px; font-weight: 600; line-height: 1.12; color: var(--text-primary); }
+.fleetora-login-sub { margin-top: 9px; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
+.fleetora-login-form { display: grid; gap: 18px; margin-top: 28px; }
+.fleetora-login-labelrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
+.fleetora-login-label {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted);
+}
+.fleetora-login-toggle {
+  padding: 1px 0; border: 0; background: none; color: var(--accent);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+}
+.fleetora-login-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fleetora-login-input { height: 46px; border-radius: 2px; padding-inline: 12px; font-size: 13px; }
+.fleetora-login-input.is-invalid { border-color: var(--danger); }
+.fleetora-login-fieldnote { margin-top: 6px; font-size: 11px; line-height: 1.45; }
+.fleetora-login-fieldnote.is-error { color: var(--danger); }
+.fleetora-login-fieldnote.is-warn { color: var(--warning); }
+.fleetora-login-error {
+  display: flex; gap: 9px; padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--danger) 42%, transparent);
+  border-radius: 2px; background: color-mix(in srgb, var(--danger) 11%, var(--surface));
+  color: var(--text-primary); font-size: 11px; line-height: 1.55;
+}
+.fleetora-login-error b { color: var(--danger); font-weight: 700; white-space: nowrap; }
+.fleetora-login-submit { height: 48px; border-radius: 2px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
+.fleetora-login-divider {
+  display: flex; align-items: center; gap: 12px; color: var(--text-soft);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px; letter-spacing: .18em; text-transform: uppercase;
+}
+.fleetora-login-divider::before, .fleetora-login-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.fleetora-login-demo { height: 42px; border-radius: 2px; font-size: 11px; }
+.fleetora-login-microcopy { font-size: 10px; line-height: 1.65; color: var(--text-soft); }
+.fleetora-login-foot {
+  position: absolute; right: clamp(24px, 5vw, 72px); bottom: 22px; left: clamp(24px, 5vw, 72px);
+  display: flex; justify-content: space-between; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-soft);
+}
+@media (max-width: 900px) {
+  .fleetora-login { grid-template-columns: 1fr; }
+  .fleetora-login-poster { gap: 20px; padding: 22px 24px; border-right: 0; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+  .fleetora-login-big, .fleetora-login-edge { display: none; }
+  .fleetora-login-stat dd { font-size: 20px; }
+  .fleetora-login-formside { padding: 36px 24px 84px; }
+}
+
 @media (max-width: 1120px) {
   .fleetora-topbar-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; }
   .fleetora-main-nav { gap: 0; }

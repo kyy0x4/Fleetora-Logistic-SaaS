@@ -2,7 +2,7 @@
 
 Updated: 2026-12-15
 Branch: `Experiment`
-Last pushed commit: sesi Dashboard data asli (15 Des, lihat §7)
+Last pushed commit: sesi redesign login anti-ai-slop (15 Des, lihat §7)
 Status: semua pekerjaan sesi ini ter-commit & ter-push ke `origin/Experiment` pada commit yang memperbarui dokumen ini. Working tree bersih kecuali `.github/skills/skill-inspector/` untracked lama.
 
 > Baca dokumen ini sebelum melanjutkan pekerjaan. Selalu verifikasi kondisi kode & database saat ini — dokumen bisa tertinggal dari implementasi.
@@ -89,6 +89,12 @@ Menu **Monitoring → Planning Operasional** (baru). Sumber data: tabel `trips` 
 - **Fix guard**: `formatViolationTime` di `hooks.ts` kini aman untuk `d` null (baris eco yang tanggalnya gagal ter-parse sempat membuat mapper gagal) dan hook aktivitas eco menyaring `d IS NOT NULL`.
 - **Masih simulasi di dashboard**: peta compact (`fallbackArmada`, label "Simulasi") — tidak ada posisi GPS trip; klik marker hanya memilih trip bila nopol-nya ada di 30 trip terbaru. Snapshot live saat verifikasi (15 Des 2026): 502 armada, 25 beroperasi, 78 trip (13 selesai/31 aktif/36 menunggu, 0 terlambat berangkat), tenko 57 READY + 1 restricted.
 
+### 2.10 Redesign login (skill anti-ai-slop, 15 Des malam)
+- Skill **anti-ai-slop** dari github.com/Krirox/anti-ai-slop-skills terpasang di `.github/skills/anti-ai-slop-skills/SKILL.md` (vendored tanpa `.git`) dan dipakai untuk audit + redesign ini. Skor login lama **±16/30 (slop)** — kartu terpusat di void, ikon Lucide di input, copy generik — menjadi **±6/30** setelah redesign. Pakai skill ini untuk pekerjaan frontend berikutnya (skor, pelanggaran sadar, dan arah di `SKILL.md`-nya).
+- Arah: **Swiss/functional poster operasional**. Layout split asimetris full-height: panel kiri poster gelap datar (logo di chip terang, headline Jost dengan angka live, strip statistik `fleetora_dashboard_summary`), form rata kiri di kanan dengan label mikro monospace, kontrol sudut tajam, tanpa ikon di input. Kelas baru `.fleetora-login-*` di `index.css`; panel poster selalu gelap di kedua tema, mobile ≤900px menjadi strip atas + form.
+- Copy spesifik (tanpa buzzword): angka live "Pantau 502 armada…", "Ritase hari operasional 78", peran owner·senior·staff·viewer, "Akun dibuat admin, bukan pendaftaran mandiri". State lengkap: validasi per-field (format email, wajib isi) dengan `aria-invalid`/`aria-describedby` + fokus ke field pertama, toggle Tampilkan/Sembunyikan sandi, peringatan Caps Lock, error auth dipetakan (kredensial salah / rate limit / tidak terhubung), tombol demo diturunkan bobotnya jadi sekunder dengan penjelasan jujur. Logika auth & bypass demo tidak berubah.
+- Terverifikasi screenshot Chrome headless: desktop gelap, mobile 500px (window <500 di headless terpotong bukan bug layout), tema terang, submit kosong (error per-field), dan kredensial salah (kotak "Gagal masuk."). Login kredensial benar tetap belum teruji (password user tidak diketahui agen).
+
 ## 3. Mode Data: Vercel + Supabase Langsung (keputusan 15 Des 2026)
 
 Dipilih karena belum ada budget VPS: **tidak ada server yang harus jalan terus**. Frontend query Supabase langsung; anon key memang publishable, keamanan dijaga RLS.
@@ -125,7 +131,8 @@ Frontend **tidak lagi memanggilnya** di mode Supabase langsung. Kode dipertahank
 | File | Isi |
 |---|---|
 | `apps/web/src/main.tsx` | Shell + React Router (URL per modul), topbar (logo KMDI, profil user login), dashboard (metrik atas, panel Riwayat & tabel Aktivitas data asli per §2.9; peta compact masih simulasi) |
-| `apps/web/src/components/login-page.tsx` | Halaman login Supabase Auth + bypass mode demo |
+| `apps/web/src/components/login-page.tsx` | Halaman login Supabase Auth + bypass mode demo (split poster + form per §2.10) |
+| `.github/skills/anti-ai-slop-skills/SKILL.md` | Skill anti-ai-slop: audit skor & pelanggaran sadar untuk semua pekerjaan frontend |
 | `apps/web/src/components/ui/reveal.tsx` | Animasi masuk kartu per halaman (stagger `index`) |
 | `apps/web/src/components/ui/chart.tsx` | shadcn Chart (Recharts) — dipakai halaman Leadtime |
 | `apps/web/src/components/ui/select.tsx` + `input.tsx` | shadcn Select/Input (Radix) |
@@ -148,11 +155,11 @@ Frontend **tidak lagi memanggilnya** di mode Supabase langsung. Kode dipertahank
 ## 7. Status Git & Verifikasi
 
 - Branch `Experiment`, remote `origin` (github.com/kyy0x4/Fleetora-Logistic-SaaS).
-- Terakhir push: commit sesi Dashboard data asli ini (15 Des); sebelumnya `d099d48` (Leadtime/Journal/Router/Login), `87f96aa` (animasi semua halaman) dan `a29c46c` (Planning full-fill + cross-filter).
-- Sudah ter-push semua pekerjaan 15 Des: overscroll fix + skeleton, shadcn date picker, Planning Operasional, chart full-fill + cross-filter, fix date picker portal, animasi semua halaman (`Reveal`), halaman Leadtime & Journal Trip (data asli + revisi: advance/on-time/delay, cross-filter dua arah, fleet planning progress, tren status, preset tanggal, foto driver), React Router + lazy routes, login Supabase Auth, shadcn Select, dashboard panel Leadtime data asli, penguncian privilege view fleetora_* (SELECT-only), dashboard utama data asli (metrik atas + delta leadtime, command bar tanggal/keterlambatan, panel Riwayat checkpoint asli, kartu driver berfoto, tabel Aktivitas Trip/Eco/Tenko + RPC `fleetora_dashboard_*`).
+- Terakhir push: commit sesi redesign login ini (15 Des); sebelumnya `b6c32ab` (Dashboard data asli), `d099d48` (Leadtime/Journal/Router/Login), `87f96aa` (animasi semua halaman) dan `a29c46c` (Planning full-fill + cross-filter).
+- Sudah ter-push semua pekerjaan 15 Des: overscroll fix + skeleton, shadcn date picker, Planning Operasional, chart full-fill + cross-filter, fix date picker portal, animasi semua halaman (`Reveal`), halaman Leadtime & Journal Trip (data asli + revisi: advance/on-time/delay, cross-filter dua arah, fleet planning progress, tren status, preset tanggal, foto driver), React Router + lazy routes, login Supabase Auth, shadcn Select, dashboard panel Leadtime data asli, penguncian privilege view fleetora_* (SELECT-only), dashboard utama data asli (metrik atas + delta leadtime, command bar tanggal/keterlambatan, panel Riwayat checkpoint asli, kartu driver berfoto, tabel Aktivitas Trip/Eco/Tenko + RPC `fleetora_dashboard_*`), redesign login anti-ai-slop (skill terpasang di `.github/skills/anti-ai-slop-skills/`, poster data live + state form lengkap).
 - Rencana lanjutan yang disepakati: fokus kembangkan SaaS ini dulu; trial ingestion GPS 2–5 armada via Supabase (aman di skala itu, anon + RLS existing) sebelum evaluasi perangkat/arsitektur produksi yang lebih besar.
 - `.env*` lokal dan `.env.local` tidak pernah ter-commit (ter-ignore). `assets/.DS_Store` ter-ignore. Folder `.github/skills/skill-inspector/` untracked dari sebelum sesi ini — bukan bagian pekerjaan, biarkan kecuali ingin dibersihkan.
-- Terverifikasi: build web hijau berkali-kali, RPC/view baru diuji sebagai `SET ROLE anon` via psql (termasuk cross-filter proses/reason), screenshot browser tiap halaman (dashboard, Eco, Planning, Leadtime, Journal, login) setelah tiap perubahan besar, deep-link & Back/Forward React Router teruji, gate login + error password salah + bypass demo teruji dengan profil Chrome bersih (login kredensial benar belum teruji — password user tidak diketahui agen). Sesi dashboard: RPC `fleetora_dashboard_*` diuji anon via psql **dan** PostgREST (HTTP 200), build hijau, screenshot Chrome headless dengan bypass demo menampilkan metrik atas, panel Riwayat, kartu driver, dan tabel Aktivitas tab Trip dengan data live (tab Eco/Tenko terverifikasi via API, belum diklik di browser).
+- Terverifikasi: build web hijau berkali-kali, RPC/view baru diuji sebagai `SET ROLE anon` via psql (termasuk cross-filter proses/reason), screenshot browser tiap halaman (dashboard, Eco, Planning, Leadtime, Journal, login) setelah tiap perubahan besar, deep-link & Back/Forward React Router teruji, gate login + error password salah + bypass demo teruji dengan profil Chrome bersih (login kredensial benar belum teruji — password user tidak diketahui agen). Sesi dashboard: RPC `fleetora_dashboard_*` diuji anon via psql **dan** PostgREST (HTTP 200), build hijau, screenshot Chrome headless dengan bypass demo menampilkan metrik atas, panel Riwayat, kartu driver, dan tabel Aktivitas tab Trip dengan data live (tab Eco/Tenko terverifikasi via API, belum diklik di browser). Sesi login: build hijau + screenshot headless desktop/mobile/tema terang serta state validasi kosong & error kredensial salah (diisi otomatis lewat iframe uji, kredensial benar tetap belum teruji).
 
 ## 8. Sisa Pekerjaan / Arah Berikutnya
 
