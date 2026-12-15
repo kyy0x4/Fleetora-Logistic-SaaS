@@ -1306,15 +1306,320 @@ GRANT EXECUTE ON FUNCTION public.fleetora_dashboard_summary(date) TO anon, authe
 GRANT EXECUTE ON FUNCTION public.fleetora_dashboard_trips(int) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_dashboard_tenko(int) TO anon, authenticated;
 
+
+-- ===========================================================================
+-- Dashboard Tenko (mulai di sini)
+-- Sumber: public.tenko (era sheet, pemeriksaan kesehatan) digabung
+-- public.tenko_checks (era web, checksheet gatepass). Keduanya domain berbeda
+-- yang berjalan paralel; union di view ini menormalisasi kolom sejenis.
+-- Definisi abnormal (konservatif, terdokumentasi): tensi sistolik>=130 /
+-- diastolik>=85 / sistolik<90 / diastolik<60; suhu >37.5 / <35.5; alkohol >0;
+-- denyut <60 / >100; SpO2 <95. Hasil: TIDAK_LAYAK bila status web
+-- RESTRICTED/BLOCKED atau alkohol terdeteksi; PERHATIAN bila ada flag vital
+-- abnormal lain; selebihnya LAYAK.
+-- ===========================================================================
+
+CREATE OR REPLACE VIEW public.fleetora_tenko_parsed AS
+WITH sheet AS (
+  SELECT
+    'sheet'::text AS src, t.tanggal,
+    t.driver_id,
+    coalesce(nullif(t.nama_driver, ''), d.name, '') AS driver_name,
+    coalesce(t.is_assistant, false) AS is_assistant,
+    coalesce(t.nopol, '') AS nopol,
+    coalesce(t.area, '') AS area,
+    coalesce(t.customer, '') AS customer,
+    ''::text AS shift,
+    coalesce(t.rute_tujuan, '') AS rute,
+    t.sistolik, nullif(t.diastolik, 0) AS diastolik, t.denyut_nadi AS denyut,
+    t.suhu_tubuh AS suhu, t.alkohol, NULL::int AS spo2,
+    coalesce(t.mata, '') AS mata, ''::text AS snellen, coalesce(t.fatigue, '') AS fatigue,
+    NULL::text AS status_raw, ''::text AS fail_reason,
+    coalesce(t.tim_tenko, '') AS checker,
+    t.created_at,
+    coalesce(d.avatar_url, d.coaching_photo_url) AS avatar
+  FROM public.tenko t
+  LEFT JOIN public.drivers d ON d.id = t.driver_id
+  WHERE t.tanggal BETWEEN DATE '2020-01-01' AND DATE '2100-01-01'
+),
+web AS (
+  SELECT
+    'web'::text AS src, c.tanggal,
+    CASE WHEN c.driver_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         THEN c.driver_id::uuid END AS driver_id,
+    coalesce(c.driver_name, '') AS driver_name,
+    coalesce(c.is_assistant, false) AS is_assistant,
+    coalesce(c.nopol, '') AS nopol,
+    coalesce(c.area, '') AS area,
+    coalesce(c.customer, '') AS customer,
+    coalesce(c.shift, '') AS shift,
+    coalesce(c.rute_tujuan, '') AS rute,
+    c.sistolik, nullif(c.diastolik, 0) AS diastolik, c.denyut_nadi AS denyut,
+    c.suhu, c.alkohol, c.spo2,
+    coalesce(c.mata, '') AS mata, coalesce(c.snellen, '') AS snellen, coalesce(c.fatigue, '') AS fatigue,
+    c.status AS status_raw, coalesce(c.fail_reason, '') AS fail_reason,
+    coalesce(c.checked_by, '') AS checker,
+    c.created_at,
+    d.avatar_url AS avatar
+  FROM public.tenko_checks c
+  LEFT JOIN public.drivers d ON d.id = CASE WHEN c.driver_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN c.driver_id::uuid END
+),
+u AS (SELECT * FROM sheet UNION ALL SELECT * FROM web)
+SELECT *,
+  coalesce(sistolik >= 130 OR diastolik >= 85 OR sistolik < 90 OR diastolik < 60, false) AS f_tensi,
+  coalesce(suhu > 37.5 OR suhu < 35.5, false) AS f_suhu,
+  coalesce(alkohol > 0, false) AS f_alkohol,
+  coalesce(denyut < 60 OR denyut > 100, false) AS f_denyut,
+  coalesce(spo2 < 95, false) AS f_spo2,
+  (fail_reason ILIKE '%APD%') AS f_apd,
+  (fail_reason ILIKE '%Dokumen%') AS f_dokumen,
+  (fail_reason ILIKE '%Hipertensi%') AS f_hipertensi,
+  CASE
+    WHEN status_raw IN ('RESTRICTED', 'BLOCKED') OR coalesce(alkohol, 0) > 0 THEN 'TIDAK_LAYAK'
+    WHEN coalesce(sistolik >= 130 OR diastolik >= 85 OR sistolik < 90 OR diastolik < 60, false)
+      OR coalesce(suhu > 37.5 OR suhu < 35.5, false)
+      OR coalesce(denyut < 60 OR denyut > 100, false)
+      OR coalesce(spo2 < 95, false)
+      OR fail_reason ILIKE '%Hipertensi%' THEN 'PERHATIAN'
+    ELSE 'LAYAK'
+  END AS hasil
+FROM u;
+
+CREATE OR REPLACE VIEW public.fleetora_tenko_areas AS
+SELECT area AS value, count(*)::int AS count
+FROM public.fleetora_tenko_parsed
+WHERE coalesce(area, '') <> '' AND area <> '-'
+GROUP BY 1;
+
+CREATE OR REPLACE VIEW public.fleetora_tenko_customers AS
+SELECT customer AS value, count(*)::int AS count
+FROM public.fleetora_tenko_parsed
+WHERE coalesce(customer, '') <> ''
+GROUP BY 1;
+
+-- RPC: KPI dashboard tenko
+CREATE OR REPLACE FUNCTION public.fleetora_tenko_kpi(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_area text DEFAULT NULL, p_customer text DEFAULT NULL, p_personel text DEFAULT NULL
+)
+RETURNS TABLE(total int, abnormal_tensi int, abnormal_suhu int, alkohol_n int, abnormal_denyut int,
+              tidak_layak int, perhatian int, layak int, avg_sistolik numeric, avg_diastolik numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.fleetora_tenko_parsed;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  SELECT
+    count(*)::int,
+    count(*) FILTER (WHERE x.f_tensi)::int,
+    count(*) FILTER (WHERE x.f_suhu)::int,
+    count(*) FILTER (WHERE x.f_alkohol)::int,
+    count(*) FILTER (WHERE x.f_denyut)::int,
+    count(*) FILTER (WHERE x.hasil = 'TIDAK_LAYAK')::int,
+    count(*) FILTER (WHERE x.hasil = 'PERHATIAN')::int,
+    count(*) FILTER (WHERE x.hasil = 'LAYAK')::int,
+    round(avg(x.sistolik)::numeric, 1),
+    round(avg(x.diastolik)::numeric, 1)
+  FROM public.fleetora_tenko_parsed x
+  WHERE x.tanggal BETWEEN v_start AND v_end
+    AND (p_area IS NULL OR x.area = p_area)
+    AND (p_customer IS NULL OR x.customer = p_customer)
+    AND (p_personel IS NULL OR (p_personel = 'assistant' AND x.is_assistant) OR (p_personel = 'driver' AND NOT x.is_assistant));
+END;
+$$;
+
+-- RPC: tren harian (total, abnormal per jenis, rata-rata vital); denyut hanya dari era sheet (web = dummy 97)
+CREATE OR REPLACE FUNCTION public.fleetora_tenko_trend(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_area text DEFAULT NULL, p_customer text DEFAULT NULL, p_personel text DEFAULT NULL
+)
+RETURNS TABLE(bucket date, total int, abn_tensi int, abn_suhu int, alkohol_n int, abn_denyut int,
+              avg_sistolik numeric, avg_diastolik numeric, avg_suhu numeric, avg_alkohol numeric, avg_denyut numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.fleetora_tenko_parsed;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  WITH days AS (SELECT generate_series(v_start, v_end, INTERVAL '1 day')::date AS d)
+  SELECT days.d,
+    count(x.tanggal)::int,
+    count(*) FILTER (WHERE x.f_tensi)::int,
+    count(*) FILTER (WHERE x.f_suhu)::int,
+    count(*) FILTER (WHERE x.f_alkohol)::int,
+    count(*) FILTER (WHERE x.f_denyut)::int,
+    round(avg(x.sistolik)::numeric, 1),
+    round(avg(x.diastolik)::numeric, 1),
+    round(avg(x.suhu)::numeric, 2),
+    round(avg(x.alkohol)::numeric, 2),
+    round(avg(x.denyut) FILTER (WHERE x.src = 'sheet')::numeric, 1)
+  FROM days
+  LEFT JOIN public.fleetora_tenko_parsed x ON x.tanggal = days.d
+    AND (p_area IS NULL OR x.area = p_area)
+    AND (p_customer IS NULL OR x.customer = p_customer)
+    AND (p_personel IS NULL OR (p_personel = 'assistant' AND x.is_assistant) OR (p_personel = 'driver' AND NOT x.is_assistant))
+  GROUP BY days.d
+  ORDER BY days.d;
+END;
+$$;
+
+-- RPC: pareto abnormalitas (semua jenis temuan, terurut jumlah)
+CREATE OR REPLACE FUNCTION public.fleetora_tenko_pareto(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_area text DEFAULT NULL, p_customer text DEFAULT NULL, p_personel text DEFAULT NULL
+)
+RETURNS TABLE(kategori text, total int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.fleetora_tenko_parsed;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  WITH src AS (
+    SELECT * FROM public.fleetora_tenko_parsed x
+    WHERE x.tanggal BETWEEN v_start AND v_end
+      AND (p_area IS NULL OR x.area = p_area)
+      AND (p_customer IS NULL OR x.customer = p_customer)
+      AND (p_personel IS NULL OR (p_personel = 'assistant' AND x.is_assistant) OR (p_personel = 'driver' AND NOT x.is_assistant))
+  ),
+  u AS (
+    SELECT 'Tensi abnormal'::text AS kategori FROM src WHERE f_tensi
+    UNION ALL SELECT 'Hipertensi (catatan)' FROM src WHERE f_hipertensi
+    UNION ALL SELECT 'Suhu abnormal' FROM src WHERE f_suhu
+    UNION ALL SELECT 'Alkohol terdeteksi' FROM src WHERE f_alkohol
+    UNION ALL SELECT 'Denyut abnormal' FROM src WHERE f_denyut
+    UNION ALL SELECT 'SpO2 rendah' FROM src WHERE f_spo2
+    UNION ALL SELECT 'APD belum lengkap' FROM src WHERE f_apd
+    UNION ALL SELECT 'Dokumen belum lengkap' FROM src WHERE f_dokumen
+  )
+  SELECT u.kategori, count(*)::int FROM u GROUP BY 1 ORDER BY 2 DESC;
+END;
+$$;
+
+-- RPC: distribusi hasil pemeriksaan (donut)
+CREATE OR REPLACE FUNCTION public.fleetora_tenko_status(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_area text DEFAULT NULL, p_customer text DEFAULT NULL, p_personel text DEFAULT NULL
+)
+RETURNS TABLE(hasil text, total int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.fleetora_tenko_parsed;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  SELECT x.hasil, count(*)::int
+  FROM public.fleetora_tenko_parsed x
+  WHERE x.tanggal BETWEEN v_start AND v_end
+    AND (p_area IS NULL OR x.area = p_area)
+    AND (p_customer IS NULL OR x.customer = p_customer)
+    AND (p_personel IS NULL OR (p_personel = 'assistant' AND x.is_assistant) OR (p_personel = 'driver' AND NOT x.is_assistant))
+  GROUP BY 1
+  ORDER BY CASE x.hasil WHEN 'LAYAK' THEN 0 WHEN 'PERHATIAN' THEN 1 ELSE 2 END;
+END;
+$$;
+
+-- RPC: tabel detail tenko (pagination + flag cross-filter + search)
+DROP FUNCTION IF EXISTS public.fleetora_tenko_checks(date, date, text, text, text, text, text, int, int);
+CREATE OR REPLACE FUNCTION public.fleetora_tenko_checks(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_area text DEFAULT NULL, p_customer text DEFAULT NULL, p_personel text DEFAULT NULL,
+  p_flag text DEFAULT NULL, p_search text DEFAULT NULL,
+  p_limit int DEFAULT 10, p_offset int DEFAULT 0
+)
+RETURNS TABLE(src text, tanggal date, driver_name text, is_assistant boolean, nopol text, area text, customer text,
+              shift text, rute text, sistolik int, diastolik int, denyut int, suhu numeric, alkohol numeric, spo2 int,
+              mata text, fatigue text, status_raw text, fail_reason text, hasil text, avatar text, total_count bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(x.tanggal) INTO v_max FROM public.fleetora_tenko_parsed x;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  SELECT x.src, x.tanggal, x.driver_name, x.is_assistant, x.nopol, x.area, x.customer,
+    x.shift, x.rute, x.sistolik, x.diastolik, x.denyut, x.suhu, x.alkohol, x.spo2,
+    x.mata, x.fatigue, x.status_raw, x.fail_reason, x.hasil, x.avatar,
+    count(*) OVER()::bigint
+  FROM public.fleetora_tenko_parsed x
+  WHERE x.tanggal BETWEEN v_start AND v_end
+    AND (p_area IS NULL OR x.area = p_area)
+    AND (p_customer IS NULL OR x.customer = p_customer)
+    AND (p_personel IS NULL OR (p_personel = 'assistant' AND x.is_assistant) OR (p_personel = 'driver' AND NOT x.is_assistant))
+    AND (p_flag IS NULL
+      OR (p_flag = 'tensi' AND x.f_tensi)
+      OR (p_flag = 'suhu' AND x.f_suhu)
+      OR (p_flag = 'alkohol' AND x.f_alkohol)
+      OR (p_flag = 'tidak_layak' AND x.hasil = 'TIDAK_LAYAK'))
+    AND (p_search IS NULL
+      OR coalesce(x.driver_name, '') ILIKE '%' || p_search || '%'
+      OR coalesce(x.nopol, '') ILIKE '%' || p_search || '%'
+      OR coalesce(x.customer, '') ILIKE '%' || p_search || '%'
+      OR coalesce(x.rute, '') ILIKE '%' || p_search || '%'
+      OR coalesce(x.fail_reason, '') ILIKE '%' || p_search || '%')
+  ORDER BY x.tanggal DESC, x.created_at DESC NULLS LAST, x.driver_name ASC
+  LIMIT greatest(coalesce(p_limit, 10), 1)
+  OFFSET greatest(coalesce(p_offset, 0), 0);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.fleetora_tenko_kpi(date, date, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_tenko_trend(date, date, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_tenko_pareto(date, date, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_tenko_status(date, date, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_tenko_checks(date, date, text, text, text, text, text, int, int) TO anon, authenticated;
+
 -- Kunci hak akses view: default Supabase memberi ALL privilege ke anon/authenticated
 -- pada objek baru; view fleetora_* hanya boleh SELECT (tidak ada yang perlu INSERT/UPDATE).
 REVOKE ALL ON public.fleetora_eco_areas, public.fleetora_eco_customers, public.fleetora_eco_parsed,
   public.fleetora_planning_armada, public.fleetora_planning_drivers, public.fleetora_planning_tujuan,
   public.fleetora_planning_ritase_options, public.fleetora_lt_parsed, public.fleetora_lt_areas,
-  public.fleetora_journal_areas, public.fleetora_journal_shifts
+  public.fleetora_journal_areas, public.fleetora_journal_shifts,
+  public.fleetora_tenko_parsed, public.fleetora_tenko_areas, public.fleetora_tenko_customers
 FROM anon, authenticated;
 GRANT SELECT ON public.fleetora_eco_areas, public.fleetora_eco_customers, public.fleetora_eco_parsed,
   public.fleetora_planning_armada, public.fleetora_planning_drivers, public.fleetora_planning_tujuan,
   public.fleetora_planning_ritase_options, public.fleetora_lt_parsed, public.fleetora_lt_areas,
-  public.fleetora_journal_areas, public.fleetora_journal_shifts
+  public.fleetora_journal_areas, public.fleetora_journal_shifts,
+  public.fleetora_tenko_parsed, public.fleetora_tenko_areas, public.fleetora_tenko_customers
 TO anon, authenticated;

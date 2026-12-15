@@ -477,6 +477,125 @@ export type DashboardTenkoRow = {
   rute: string
 }
 
+export type TenkoKpi = {
+  total: number
+  abnormal_tensi: number
+  abnormal_suhu: number
+  alkohol_n: number
+  abnormal_denyut: number
+  tidak_layak: number
+  perhatian: number
+  layak: number
+  avg_sistolik: number | null
+  avg_diastolik: number | null
+}
+
+export type TenkoTrendPoint = {
+  bucket: string
+  label: string
+  total: number
+  abn_tensi: number
+  abn_suhu: number
+  alkohol_n: number
+  abn_denyut: number
+  avg_sistolik: number | null
+  avg_diastolik: number | null
+  avg_suhu: number | null
+  avg_alkohol: number | null
+  avg_denyut: number | null
+}
+
+export type TenkoParetoRow = { kategori: string; total: number }
+export type TenkoStatusRow = { hasil: string; total: number }
+
+export type TenkoCheckRow = {
+  src: string
+  tanggal: string
+  driver_name: string
+  is_assistant: boolean
+  nopol: string
+  area: string
+  customer: string
+  shift: string
+  rute: string
+  sistolik: number | null
+  diastolik: number | null
+  denyut: number | null
+  suhu: number | null
+  alkohol: number | null
+  spo2: number | null
+  mata: string
+  fatigue: string
+  status_raw: string | null
+  fail_reason: string
+  hasil: string
+  avatar?: string | null
+  total_count?: number
+}
+
+export const tenkoKpiDemo: TenkoKpi = {
+  total: 286,
+  abnormal_tensi: 74,
+  abnormal_suhu: 0,
+  alkohol_n: 0,
+  abnormal_denyut: 3,
+  tidak_layak: 4,
+  perhatian: 71,
+  layak: 211,
+  avg_sistolik: 121.4,
+  avg_diastolik: 79.8,
+}
+
+export const tenkoParetoDemo: TenkoParetoRow[] = [
+  { kategori: 'Tensi abnormal', total: 74 },
+  { kategori: 'Hipertensi (catatan)', total: 9 },
+  { kategori: 'APD belum lengkap', total: 6 },
+  { kategori: 'Denyut abnormal', total: 3 },
+  { kategori: 'Dokumen belum lengkap', total: 1 },
+]
+
+export const tenkoStatusDemo: TenkoStatusRow[] = [
+  { hasil: 'LAYAK', total: 211 },
+  { hasil: 'PERHATIAN', total: 71 },
+  { hasil: 'TIDAK_LAYAK', total: 4 },
+]
+
+export function tenkoTrendDemo(start: string, end: string): TenkoTrendPoint[] {
+  const startMs = Date.parse(`${start}T00:00:00Z`)
+  const endMs = Date.parse(`${end}T00:00:00Z`)
+  const days = Math.max(1, Math.min(62, Math.round((endMs - startMs) / 86_400_000) + 1))
+  const fmt = (ms: number) =>
+    new Date(ms).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', timeZone: 'UTC' })
+  return Array.from({ length: days }, (_, i) => {
+    const ms = startMs + i * 86_400_000
+    const total = 18 + ((i * 7) % 11)
+    const abn = Math.round(total * (0.18 + ((i * 3) % 5) * 0.03))
+    return {
+      bucket: new Date(ms).toISOString().slice(0, 10),
+      label: fmt(ms),
+      total,
+      abn_tensi: abn,
+      abn_suhu: 0,
+      alkohol_n: 0,
+      abn_denyut: i % 9 === 0 ? 1 : 0,
+      avg_sistolik: 118 + ((i * 5) % 9),
+      avg_diastolik: 77 + ((i * 3) % 6),
+      avg_suhu: 36.1 + ((i % 4) * 0.1),
+      avg_alkohol: 0,
+      avg_denyut: 74 + ((i * 4) % 10),
+    }
+  })
+}
+
+export const tenkoChecksDemo: TenkoCheckRow[] = [
+  { src: 'web', tanggal: '2026-12-15', driver_name: 'Budi Santoso', is_assistant: false, nopol: 'B 9123 UT', area: 'JBK', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-IKT', sistolik: 150, diastolik: 95, denyut: 88, suhu: 36.4, alkohol: 0, spo2: 98, mata: 'OK', fatigue: 'OK', status_raw: 'RESTRICTED', fail_reason: 'Hipertensi', hasil: 'TIDAK_LAYAK' },
+  { src: 'web', tanggal: '2026-12-15', driver_name: 'Agus Prasetyo', is_assistant: false, nopol: 'B 7822 KJ', area: 'TMMIN', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-PTB', sistolik: 124, diastolik: 80, denyut: 76, suhu: 36.2, alkohol: 0, spo2: 99, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'LAYAK' },
+  { src: 'web', tanggal: '2026-12-14', driver_name: 'Rudi Hartono', is_assistant: true, nopol: 'B 4451 TX', area: 'JBK', customer: 'YAMAHA', shift: 'NIGHT SHIFT', rute: 'IKT-IMPORT', sistolik: 136, diastolik: 88, denyut: 92, suhu: 36.8, alkohol: 0, spo2: 97, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'PERHATIAN' },
+  { src: 'sheet', tanggal: '2026-12-14', driver_name: 'Andi Wijaya', is_assistant: false, nopol: 'B 2109 RF', area: 'KARAWANG', customer: 'TOYOTA', shift: '', rute: '—', sistolik: 118, diastolik: 76, denyut: 72, suhu: 36.0, alkohol: 0, spo2: null, mata: 'OK', fatigue: 'NORMAL', status_raw: null, fail_reason: '', hasil: 'LAYAK' },
+  { src: 'web', tanggal: '2026-12-13', driver_name: 'Dewi Lestari', is_assistant: false, nopol: 'B 9039 KEI', area: 'NGORO', customer: 'BYD', shift: 'DAY SHIFT', rute: 'NKRW-MJKT', sistolik: 141, diastolik: 90, denyut: 98, suhu: 36.6, alkohol: 0, spo2: 96, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'PERHATIAN' },
+  { src: 'web', tanggal: '2026-12-12', driver_name: 'Sutrisno', is_assistant: true, nopol: 'B 9332 KEI', area: 'TMMIN', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-IKT', sistolik: 112, diastolik: 74, denyut: 80, suhu: 37.8, alkohol: 0, spo2: 98, mata: 'OK', fatigue: 'OK', status_raw: 'PENDING', fail_reason: 'APD belum lengkap (Helm)', hasil: 'PERHATIAN' },
+]
+
 export const LT_PROCESS_LABEL: Record<LtProcessKey, string> = {
   OUTPOOL: 'Outpool',
   IN_PDC: 'In PDC',

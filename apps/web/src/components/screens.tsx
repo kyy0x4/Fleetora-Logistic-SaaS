@@ -15,6 +15,7 @@ const JournalTripPage = React.lazy(() => import('@/components/dashboard/journal-
 const LeadtimePage = React.lazy(() => import('@/components/dashboard/leadtime-page').then((m) => ({ default: m.LeadtimePage })))
 const PlanningPage = React.lazy(() => import('@/components/dashboard/planning-page').then((m) => ({ default: m.PlanningPage })))
 const ProfilePage = React.lazy(() => import('@/components/dashboard/profile-page').then((m) => ({ default: m.ProfilePage })))
+const TenkoDashboardPage = React.lazy(() => import('@/components/dashboard/tenko-dashboard-page').then((m) => ({ default: m.TenkoDashboardPage })))
 
 const FleetMap = React.lazy(() => import('@/components/fleet-map').then(({ FleetMap: Map }) => ({ default: Map })))
 
@@ -965,41 +966,11 @@ function Analytics({ name }: { name: string }) {
   )
 }
 
-function TenkoDashboard({ onNavigate, onNotify }: { onNavigate: (name: string) => void; onNotify?: NotifyFn }) {
-  return (
-    <>
-      <PageHeader
-        title="Dashboard Tenko"
-        description="Pantau pemeriksaan driver sebelum keberangkatan."
-        action="Input Tenko"
-        onAction={() => onNavigate('Input Tenko')}
-      />
-      <DemoBanner />
-      <Reveal index={2}>
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        {[
-          ['Tenko selesai', '42', 'Hari ini'],
-          ['Belum dilakukan', '5', '3 trip ditahan'],
-          ['Hasil abnormal', '2', 'Perlu keputusan supervisor'],
-        ].map(([a, b, c]) => (
-          <div key={a} className="fleetora-kpi-box">
-            <span className="fleetora-muted text-[11px]">{a}</span>
-            <b className="fleetora-kpi-number mt-2 block text-3xl tabular-nums">{b}</b>
-            <small className="fleetora-muted mt-1 block text-[10px]">{c}</small>
-          </div>
-        ))}
-      </div>
-      </Reveal>
-      <TableView name="Riwayat Tenko" onNavigate={onNavigate} onNotify={onNotify} />
-    </>
-  )
-}
-
 export function FleetoraScreen({ name, onNavigate, onNotify }: Props) {
   if (name === 'Liveview') return <Liveview name={name} onNavigate={onNavigate} onNotify={onNotify} />
   if (name === 'Journal Trip') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Journal Trip" />}><JournalTripPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Input Tenko') return <TenkoForm onNotify={onNotify} />
-  if (name === 'Dashboard Tenko') return <TenkoDashboard onNavigate={onNavigate} onNotify={onNotify} />
+  if (name === 'Dashboard Tenko') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Dashboard Tenko" />}><TenkoDashboardPage onNotify={onNotify} /></React.Suspense>
   if (name === 'Eco Driving') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Eco Driving" />}><EcoDrivingPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Planning Operasional') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Planning Operasional" />}><PlanningPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Leadtime') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Leadtime" />}><LeadtimePage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>

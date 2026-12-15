@@ -27,6 +27,11 @@ import {
   planningTrendDemo,
   planningTripsDemo,
   planningTujuanDemo,
+  tenkoChecksDemo,
+  tenkoKpiDemo,
+  tenkoParetoDemo,
+  tenkoStatusDemo,
+  tenkoTrendDemo,
   type EcoCategory,
   type EcoCategoryKey,
   type EcoDriverRank,
@@ -48,6 +53,11 @@ import {
   type PlanningKpi,
   type PlanningTrendPoint,
   type PlanningTripRow,
+  type TenkoCheckRow,
+  type TenkoKpi,
+  type TenkoParetoRow,
+  type TenkoStatusRow,
+  type TenkoTrendPoint,
 } from './data'
 
 export type ViolationFilter = 'semua' | EcoSeverity
@@ -1481,6 +1491,195 @@ export function useJournalOptions(): JournalOptions {
     }
   }, [])
   return options
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard Tenko (tenko + tenko_checks via fleetora_tenko_*)         */
+/* ------------------------------------------------------------------ */
+
+export interface TenkoFilters {
+  start?: string
+  end?: string
+  area?: string
+  customer?: string
+  personel?: string
+}
+
+function tenkoRpcParams(filters: TenkoFilters) {
+  return {
+    p_start: filters.start ?? null,
+    p_end: filters.end ?? null,
+    p_area: nullIfSemua(filters.area),
+    p_customer: nullIfSemua(filters.customer),
+    p_personel: nullIfSemua(filters.personel),
+  }
+}
+
+function useTenkoRows<T>(
+  rpcName: string,
+  params: Record<string, unknown>,
+  demo: () => T[],
+): { rows: T[]; live: boolean; loading: boolean } {
+  return useLtRows<T>(rpcName, params, demo)
+}
+
+/** KPI tenko (total & abnormal per jenis) dari RPC; demo bila belum terhubung. */
+export function useTenkoKpi(filters: TenkoFilters): { kpi: TenkoKpi; live: boolean; loading: boolean } {
+  const { rows, live, loading } = useTenkoRows<TenkoKpi>('fleetora_tenko_kpi', tenkoRpcParams(filters), () => [tenkoKpiDemo])
+  return { kpi: rows[0] ?? tenkoKpiDemo, live, loading }
+}
+
+/** Tren harian tenko (total, abnormal, rata-rata vital). */
+export function useTenkoTrend(filters: TenkoFilters) {
+  const { rows, live, loading } = useTenkoRows<TenkoTrendPoint>('fleetora_tenko_trend', tenkoRpcParams(filters), () =>
+    tenkoTrendDemo(filters.start ?? '', filters.end ?? ''),
+  )
+  const points = React.useMemo<import('./data').TenkoTrendPoint[]>(
+    () => rows.map((r) => ({ ...r, label: r.label ? r.label : formatShortDateLabel(r.bucket) })),
+    [rows],
+  )
+  return { points, live, loading }
+}
+
+/** Pareto abnormalitas tenko. */
+export function useTenkoPareto(filters: TenkoFilters) {
+  return useTenkoRows<TenkoParetoRow>('fleetora_tenko_pareto', tenkoRpcParams(filters), () => tenkoParetoDemo)
+}
+
+/** Distribusi hasil pemeriksaan tenko (donut). */
+export function useTenkoStatus(filters: TenkoFilters) {
+  return useTenkoRows<TenkoStatusRow>('fleetora_tenko_status', tenkoRpcParams(filters), () => tenkoStatusDemo)
+}
+
+export interface TenkoCheckFilters extends TenkoFilters {
+  /** Cross-filter kartu skor: tensi | suhu | alkohol | tidak_layak */
+  flag?: string
+  search?: string
+}
+
+function filterTenkoDemo(rows: TenkoCheckRow[], f: TenkoCheckFilters): TenkoCheckRow[] {
+  const term = f.search?.trim().toLowerCase() ?? ''
+  return rows.filter((r) => {
+    if (f.start && r.tanggal < f.start) return false
+    if (f.end && r.tanggal > f.end) return false
+    if (f.area && f.area !== 'semua' && r.area !== f.area) return false
+    if (f.customer && f.customer !== 'semua' && r.customer !== f.customer) return false
+    if (f.personel === 'assistant' && !r.is_assistant) return false
+    if (f.personel === 'driver' && r.is_assistant) return false
+    if (f.flag === 'tensi' && !((r.sistolik ?? 0) >= 130 || (r.diastolik ?? 0) >= 85)) return false
+    if (f.flag === 'suhu' && !((r.suhu ?? 0) > 37.5)) return false
+    if (f.flag === 'alkohol' && !((r.alkohol ?? 0) > 0)) return false
+    if (f.flag === 'tidak_layak' && r.hasil !== 'TIDAK_LAYAK') return false
+    if (term && !`${r.driver_name} ${r.nopol} ${r.area} ${r.customer} ${r.rute} ${r.fail_reason}`.toLowerCase().includes(term)) return false
+    return true
+  })
+}
+
+/** Tabel detail pemeriksaan tenko dengan pagination (load more) + search + cross-filter flag. */
+export function useTenkoChecks(filters: TenkoCheckFilters): {
+  rows: TenkoCheckRow[]
+  total: number
+  live: boolean
+  loading: boolean
+  loadMore: () => void
+} {
+  const pageSize = 10
+  const [rows, setRows] = React.useState<TenkoCheckRow[]>([])
+  const [total, setTotal] = React.useState(0)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(false)
+  const filtersRef = React.useRef(filters)
+  filtersRef.current = filters
+  const key = JSON.stringify(filters)
+
+  const applyDemoFallback = React.useCallback((offset: number, append: boolean) => {
+    const filtered = filterTenkoDemo(tenkoChecksDemo, filtersRef.current)
+    setRows((prev) => (append ? [...prev, ...filtered.slice(offset, offset + pageSize)] : filtered.slice(0, pageSize)))
+    setTotal(filtered.length)
+    setLive(false)
+  }, [])
+
+  const fetchPage = React.useCallback(
+    async (offset: number, append: boolean) => {
+      setLoading(true)
+      try {
+        if (!db()) {
+          applyDemoFallback(offset, append)
+          return
+        }
+        const f = filtersRef.current
+        const { data, error } = await db()!.rpc('fleetora_tenko_checks', {
+          ...tenkoRpcParams(f),
+          p_flag: f.flag ?? null,
+          p_search: f.search?.trim() ? f.search.trim() : null,
+          p_limit: pageSize,
+          p_offset: offset,
+        })
+        if (error) throw error
+        const mapped = (data ?? []) as TenkoCheckRow[]
+        setRows((prev) => (append ? [...prev, ...mapped] : mapped))
+        setTotal(mapped[0]?.total_count ?? (append ? rows.length + mapped.length : mapped.length))
+        setLive(true)
+      } catch {
+        applyDemoFallback(offset, append)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [applyDemoFallback, rows.length],
+  )
+
+  React.useEffect(() => {
+    void fetchPage(0, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  const loadMore = React.useCallback(() => {
+    if (loading || rows.length >= total) return
+    void fetchPage(rows.length, true)
+  }, [fetchPage, loading, rows.length, total])
+
+  return { rows, total, live, loading, loadMore }
+}
+
+/** Opsi area & customer tenko dari view gabungan; fallback demo bila belum terhubung. */
+export function useTenkoOptions(): {
+  areas: { value: string; label: string; hint?: string }[]
+  customers: { value: string; label: string; hint?: string }[]
+  live: boolean
+} {
+  const demoAreas = ['TMMIN', 'JBK', 'NGORO', 'ADM', 'SUMATERA', 'KARAWANG', 'BEKASI']
+  const demoCustomers = ['TAM', 'TMMIN', 'YAMAHA', 'TOYOTA', 'BYD']
+  const [areas, setAreas] = React.useState(demoAreas.map((a) => ({ value: a, label: a })))
+  const [customers, setCustomers] = React.useState(demoCustomers.map((c) => ({ value: c, label: c })))
+  const [live, setLive] = React.useState(false)
+  React.useEffect(() => {
+    if (!db()) return
+    let cancelled = false
+    void Promise.all([
+      db()!.from('fleetora_tenko_areas').select('value,count').order('count', { ascending: false }).limit(40),
+      db()!.from('fleetora_tenko_customers').select('value,count').order('count', { ascending: false }).limit(40),
+    ]).then(([areaRes, custRes]) => {
+      if (cancelled) return
+      const toOpts = (res: { data: unknown; error: unknown }) =>
+        !res.error && Array.isArray(res.data) && res.data.length
+          ? (res.data as EcoFilterOption[]).map((o) => ({
+              value: o.value,
+              label: o.value,
+              hint: `${o.count.toLocaleString('id-ID')} cek`,
+            }))
+          : null
+      const a = toOpts(areaRes)
+      const c = toOpts(custRes)
+      if (a) setAreas(a)
+      if (c) setCustomers(c)
+      if (a || c) setLive(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return { areas, customers, live }
 }
 
 /* ------------------------------------------------------------------ */
