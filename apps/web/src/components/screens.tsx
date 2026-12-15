@@ -1,5 +1,5 @@
 import React from 'react'
-import { motion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import {
   CalendarDays, Check, CheckCircle2, Download, MapPin, PanelLeftClose,
   PanelLeftOpen, Plus, Search, SlidersHorizontal, Truck,
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { SelectMenu, type SelectOption } from '@/components/ui/select-menu'
 import type { AlertLogTone } from '@/components/ui/alert-log'
 import type { FleetVehicle } from '@/components/fleet-map'
+import { Reveal } from '@/components/ui/reveal'
 import { EcoDrivingPage } from '@/components/dashboard/eco-driving-page'
 import { PlanningPage } from '@/components/dashboard/planning-page'
 
@@ -49,8 +50,14 @@ function PageHeader({
   action?: string
   onAction?: () => void
 }) {
+  const prefersReducedMotion = useReducedMotion()
   return (
-    <div className="fleetora-module-heading mb-5 flex flex-wrap items-end justify-between gap-3">
+    <motion.div
+      className="fleetora-module-heading mb-5 flex flex-wrap items-end justify-between gap-3"
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div>
         <h1>{title}</h1>
         <p className="fleetora-muted mt-1 text-[11px]">{description}</p>
@@ -61,7 +68,7 @@ function PageHeader({
           {action}
         </Button>
       )}
-    </div>
+    </motion.div>
   )
 }
 
@@ -71,15 +78,27 @@ function Panel({
   action,
   children,
   className = '',
+  index = 2,
 }: {
   title: string
   detail?: string
   action?: React.ReactNode
   children: React.ReactNode
   className?: string
+  index?: number
 }) {
+  const prefersReducedMotion = useReducedMotion()
   return (
-    <section className={`fleetora-panel fleetora-module-panel ${className}`}>
+    <motion.section
+      className={`fleetora-panel fleetora-module-panel ${className}`}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: prefersReducedMotion ? 0.01 : 0.35,
+        delay: prefersReducedMotion ? 0 : Math.min(index, 8) * 0.06,
+        ease: [0.22, 1, 0.36, 1],
+      }}
+    >
       <div className="fleetora-panel-heading fleetora-module-panel-head">
         <div>
           <h2>{title}</h2>
@@ -88,15 +107,21 @@ function Panel({
         {action}
       </div>
       {children}
-    </section>
+    </motion.section>
   )
 }
 
 function DemoBanner() {
+  const prefersReducedMotion = useReducedMotion()
   return (
-    <div className="demo-indicator mb-4 rounded-xl px-3.5 py-2 text-[11px]">
+    <motion.div
+      className="demo-indicator mb-4 rounded-xl px-3.5 py-2 text-[11px]"
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : 0.06, ease: [0.22, 1, 0.36, 1] }}
+    >
       Data demo · Nilai simulasi, bukan data operasional real-time.
-    </div>
+    </motion.div>
   )
 }
 
@@ -279,6 +304,7 @@ function TableView({ name, onNavigate, onNotify }: Props) {
       />
       <DemoBanner />
       <Panel
+        index={2}
         title={title}
         detail="Menampilkan data contoh · Diperbarui 10 detik lalu"
         action={
@@ -412,6 +438,7 @@ function formatWibDateTime(date: Date) {
 }
 
 function Liveview({ onNavigate, onNotify }: Props) {
+  const prefersReducedMotion = useReducedMotion()
   const [sidebarOpen, setSidebarOpen] = React.useState(true)
   const [selectedPlate, setSelectedPlate] = React.useState<string | null>(fallbackArmada[0].plate)
   const [query, setQuery] = React.useState('')
@@ -469,7 +496,12 @@ function Liveview({ onNavigate, onNotify }: Props) {
   ]
 
   return (
-    <div className="fleetora-liveview-full">
+    <motion.div
+      className="fleetora-liveview-full"
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.3 }}
+    >
       <div className="fleetora-map fleetora-liveview-map-wrap">
         <React.Suspense fallback={<div className="fleet-map-loading absolute inset-0 grid place-items-center text-[11px]" role="status">Memuat OpenStreetMap…</div>}>
           <FleetMap
@@ -504,7 +536,13 @@ function Liveview({ onNavigate, onNotify }: Props) {
         )}
 
         {sidebarOpen && (
-          <aside className="fleetora-liveview-sidebar" aria-label="Pencarian dan daftar armada">
+          <motion.aside
+            className="fleetora-liveview-sidebar"
+            aria-label="Pencarian dan daftar armada"
+            initial={prefersReducedMotion ? false : { opacity: 0, x: -14 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.28, delay: prefersReducedMotion ? 0 : 0.08, ease: [0.22, 1, 0.36, 1] }}
+          >
             <div className="fleetora-liveview-sidebar-head">
               <div>
                 <h2>Liveview Armada</h2>
@@ -593,10 +631,10 @@ function Liveview({ onNavigate, onNotify }: Props) {
                 <p className="fleetora-muted p-6 text-center text-[11px]">Tidak ada armada yang cocok dengan filter.</p>
               )}
             </div>
-          </aside>
+          </motion.aside>
         )}
       </div>
-    </div>
+    </motion.div>
   )
 }
 
@@ -611,7 +649,7 @@ function Journal({ onNavigate }: { onNavigate: (name: string) => void }) {
       />
       <DemoBanner />
       <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]">
-        <Panel title="Timeline checkpoint" detail="Semua waktu dalam WIB">
+        <Panel index={2} title="Timeline checkpoint" detail="Semua waktu dalam WIB">
           <div className="p-5">
             {checkpoints.map((point, i) => (
               <div key={point.name} className="relative grid grid-cols-[28px_1fr_auto] gap-3 pb-7 last:pb-0">
@@ -635,7 +673,7 @@ function Journal({ onNavigate }: { onNavigate: (name: string) => void }) {
             ))}
           </div>
         </Panel>
-        <Panel title="Ringkasan perjalanan" detail="Data trip terpilih">
+        <Panel index={3} title="Ringkasan perjalanan" detail="Data trip terpilih">
           <div className="grid grid-cols-2 gap-3 p-4">
             {[
               ['Driver', 'Budi Santoso'],
@@ -685,7 +723,7 @@ function TenkoForm({ onNotify }: { onNotify?: NotifyFn }) {
       <PageHeader title="Input Tenko" description="Pemeriksaan driver sebelum keberangkatan · Template standar v1" />
       <DemoBanner />
       <div className="mx-auto max-w-[860px]">
-        <Panel title="Pemeriksaan driver" detail={`Progress ${completed} dari ${checks.length} item selesai`}>
+        <Panel index={2} title="Pemeriksaan driver" detail={`Progress ${completed} dari ${checks.length} item selesai`}>
           <div className="space-y-4 p-4 md:p-6">
             <div className="block text-[11px] font-medium">
               <span className="mb-2 block">Pilih driver dan trip</span>
@@ -768,6 +806,7 @@ function SettingsView({ name, onNotify }: { name: string; onNotify?: NotifyFn })
       <DemoBanner />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <Panel
+          index={2}
           title={checksheet ? 'Daftar item pemeriksaan' : users ? 'Pengguna tenant' : 'Konfigurasi standar'}
           detail="Perubahan tidak mengubah catatan historis"
         >
@@ -847,7 +886,7 @@ function SettingsView({ name, onNotify }: { name: string; onNotify?: NotifyFn })
             </div>
           )}
         </Panel>
-        <Panel title="Panduan perubahan" detail="Kontrol konfigurasi">
+        <Panel index={3} title="Panduan perubahan" detail="Kontrol konfigurasi">
           <div className="fleetora-muted space-y-3 p-4 text-[11px] leading-5">
             <p>
               Versi konfigurasi saat ini: <b className="fleetora-text-strong">v1.4</b>
@@ -900,6 +939,7 @@ function Analytics({ name }: { name: string }) {
         }
       />
       <DemoBanner />
+      <Reveal index={2}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SelectMenu
           ariaLabel="Pilih periode"
@@ -918,6 +958,7 @@ function Analytics({ name }: { name: string }) {
         {eco && <Badge variant="warning">Estimasi smartphone</Badge>}
         {co2 && <Badge variant="info">Metode: jarak × konsumsi × faktor emisi</Badge>}
       </div>
+      </Reveal>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         {metrics.map(([label, value], i) => (
           <motion.div
@@ -934,7 +975,7 @@ function Analytics({ name }: { name: string }) {
         ))}
       </div>
       <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]">
-        <Panel title={co2 ? 'Tren estimasi emisi' : 'Tren performa harian'} detail="Berdasarkan perjalanan selesai">
+        <Panel index={4} title={co2 ? 'Tren estimasi emisi' : 'Tren performa harian'} detail="Berdasarkan perjalanan selesai">
           <div className="p-4">
             <div className="fleetora-bar-chart">
               {[48, 65, 56, 78, 62, 88, 74, 96, 81].map((v, i) => (
@@ -956,7 +997,7 @@ function Analytics({ name }: { name: string }) {
             </div>
           </div>
         </Panel>
-        <Panel title={co2 ? 'Faktor perhitungan' : 'Breakdown kategori'} detail="Ringkasan untuk periode terpilih">
+        <Panel index={5} title={co2 ? 'Faktor perhitungan' : 'Breakdown kategori'} detail="Ringkasan untuk periode terpilih">
           <div className="fleetora-list-divide">
             {(co2
               ? [
@@ -998,6 +1039,7 @@ function TenkoDashboard({ onNavigate, onNotify }: { onNavigate: (name: string) =
         onAction={() => onNavigate('Input Tenko')}
       />
       <DemoBanner />
+      <Reveal index={2}>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         {[
           ['Tenko selesai', '42', 'Hari ini'],
@@ -1011,6 +1053,7 @@ function TenkoDashboard({ onNavigate, onNotify }: { onNavigate: (name: string) =
           </div>
         ))}
       </div>
+      </Reveal>
       <TableView name="Riwayat Tenko" onNavigate={onNavigate} onNotify={onNotify} />
     </>
   )

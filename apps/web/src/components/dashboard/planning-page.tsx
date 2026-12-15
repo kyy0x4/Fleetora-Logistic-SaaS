@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { DateRangePicker } from '@/components/ui/date-picker'
 import { Progress } from '@/components/ui/progress'
+import { Reveal } from '@/components/ui/reveal'
 import { Separator } from '@/components/ui/separator'
 import { SelectMenu } from '@/components/ui/select-menu'
 import type { AlertLogTone } from '@/components/ui/alert-log'
@@ -678,7 +679,8 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
       </motion.section>
 
       <div className="fleetora-eco-row">
-        <Card className="fleetora-eco-card fleetora-eco-span2 flex flex-col overflow-hidden">
+        <Reveal index={1} className="fleetora-eco-span2">
+        <Card className="fleetora-eco-card flex flex-col overflow-hidden">
           <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
             <div className="min-w-0">
               <CardTitle className="text-[15px]">Ritase per Hari</CardTitle>
@@ -703,7 +705,9 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
             )}
           </CardContent>
         </Card>
+        </Reveal>
 
+        <Reveal index={2}>
         <Card className="fleetora-eco-card overflow-hidden">
           <CardHeader className="pb-2">
             <CardTitle className="text-[15px]">Distribusi Tujuan</CardTitle>
@@ -721,10 +725,12 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
             )}
           </CardContent>
         </Card>
+        </Reveal>
       </div>
 
       <div className="fleetora-eco-row">
-        <Card className="fleetora-eco-card fleetora-eco-span2 flex flex-col overflow-hidden">
+        <Reveal index={3} className="fleetora-eco-span2">
+        <Card className="fleetora-eco-card flex flex-col overflow-hidden">
           <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
             <div className="min-w-0">
               <CardTitle className="text-[15px]">Jam Keberangkatan Aktual</CardTitle>
@@ -747,7 +753,9 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
             )}
           </CardContent>
         </Card>
+        </Reveal>
 
+        <Reveal index={4}>
         <Card className="fleetora-eco-card overflow-hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-[15px]">Ritase ke-N</CardTitle>
@@ -795,9 +803,11 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
             )}
           </CardContent>
         </Card>
+        </Reveal>
       </div>
 
       <div className="fleetora-eco-row">
+        <Reveal index={5}>
         <Card className="fleetora-eco-card overflow-hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-[15px]">Top Armada</CardTitle>
@@ -835,7 +845,9 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
             )}
           </CardContent>
         </Card>
+        </Reveal>
 
+        <Reveal index={6}>
         <Card className="fleetora-eco-card overflow-hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-[15px]">Top Driver</CardTitle>
@@ -874,7 +886,9 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
             )}
           </CardContent>
         </Card>
+        </Reveal>
 
+        <Reveal index={7}>
         <Card className="fleetora-eco-card flex flex-col overflow-hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-[15px]">Armada Aktif per Hari</CardTitle>
@@ -898,8 +912,10 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
             )}
           </CardContent>
         </Card>
+        </Reveal>
       </div>
 
+      <Reveal index={8}>
       <Card className="fleetora-violations-card overflow-hidden">
         <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-3">
           <div className="min-w-0">
@@ -962,6 +978,7 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
           </Button>
         </div>
       </Card>
+      </Reveal>
     </div>
   )
 }

@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { DatePicker } from '@/components/ui/date-picker'
+import { Reveal } from '@/components/ui/reveal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AlertLogTone } from '@/components/ui/alert-log'
@@ -784,7 +785,8 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
       </motion.section>
 
       <div className="fleetora-eco-row">
-        <Card className="fleetora-eco-card fleetora-eco-span2 overflow-hidden">
+        <Reveal index={1} className="fleetora-eco-span2">
+        <Card className="fleetora-eco-card overflow-hidden">
           <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
             <div className="min-w-0">
               <CardTitle className="text-[15px]">Violations per Day</CardTitle>
@@ -808,7 +810,9 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
             )}
           </CardContent>
         </Card>
+        </Reveal>
 
+        <Reveal index={2}>
         <Card className="fleetora-eco-card overflow-hidden">
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -832,10 +836,12 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
             )}
           </CardContent>
         </Card>
+        </Reveal>
       </div>
 
       <div className="fleetora-eco-row">
-        <Card className="fleetora-eco-card fleetora-eco-span2 flex flex-col overflow-hidden">
+        <Reveal index={3} className="fleetora-eco-span2">
+        <Card className="fleetora-eco-card flex flex-col overflow-hidden">
           <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -862,16 +868,21 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
             </React.Suspense>
           </div>
         </Card>
+        </Reveal>
 
-        <TopDriversCard range={effectiveRange} rangeLabel={rangeLabel} activeCategory={activeCategory} />
+        <Reveal index={4}>
+          <TopDriversCard range={effectiveRange} rangeLabel={rangeLabel} activeCategory={activeCategory} />
+        </Reveal>
       </div>
 
-      <ViolationLogsCard
-        onNotify={onNotify}
-        category={activeCategory}
-        onCategoryChange={setActiveCategory}
-        range={effectiveRange}
-      />
+      <Reveal index={5}>
+        <ViolationLogsCard
+          onNotify={onNotify}
+          category={activeCategory}
+          onCategoryChange={setActiveCategory}
+          range={effectiveRange}
+        />
+      </Reveal>
       <p className="fleetora-eco-page-note">
         <OctagonAlert size={12} aria-hidden="true" />
         Skor dampak per event adalah estimasi (akselerasi 1 · pengereman/tikungan 2 · overspeed 3, +1 bila kritis) dan dapat dikalibrasi per tenant.

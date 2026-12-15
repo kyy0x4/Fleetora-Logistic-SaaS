@@ -2,8 +2,8 @@
 
 Updated: 2026-12-15
 Branch: `Experiment`
-Last pushed commit: `fc9cbd9` — *feat: dashboard analytics & Eco Driving page on Supabase direct mode*
-Status: perubahan sesi 15 Des 2026 sore (chart Planning full-fill + cross-filter status/jam, fix date picker portal) ada di working tree, **belum di-commit**. Commit sebelumnya `fc53f6a` sudah ter-push & sinkron dengan `origin/Experiment`.
+Last pushed commit: `a29c46c` — *fix(web): full-fill Planning charts, chart cross-filters, date picker portal theme* (+ animasi semua halaman sesudahnya)
+Status: commit `a29c46c` (chart Planning full-fill + cross-filter, fix date picker portal) dan animasi masuk semua halaman sudah ter-push ke `origin/Experiment`. Working tree bersih kecuali `.github/skills/skill-inspector/` untracked lama.
 
 > Baca dokumen ini sebelum melanjutkan pekerjaan. Selalu verifikasi kondisi kode & database saat ini — dokumen bisa tertinggal dari implementasi.
 
@@ -57,7 +57,12 @@ Menu **Monitoring → Planning Operasional** (baru). Sumber data: tabel `trips` 
 - **Cross-filter chart** (pola Eco Driving): klik batang hijau/merah Ritase → filter `p_status` ONTIME/LATE; klik batang Jam → `p_jam`; klik segmen/legend donut → filter tujuan; klik baris Ritase ke-N / Top Armada / Top Driver / kartu KPI On-time & Keterlambatan → filter terkait. Semua berlaku server-side ke KPI, chart lain, dan tabel, dengan chip aktif (`fleetora-actchip`) + Reset. RPC planning kini menerima `p_status text, p_jam int` (signature lama di-drop di SQL; file sudah dijalankan ke Supabase & diuji sebagai anon).
 - **Fix date picker transparan**: Popover Radix ter-portal di luar `.fleetora-shell`, sehingga variabel tema (`--surface` dst.) tidak terjangkau → background transparan & teks hitam menimpa halaman. Variabel tema kini juga didefinisikan di `:root` (dark) dan `html:has(.fleetora-shell[data-theme="light"])` (light) di `index.css`. Berlaku juga untuk DatePicker tunggal di Eco Driving. Komponen shell (Card/Button/Badge/Progress/Separator/Tabs/Popover+Calendar) adalah shadcn; chart SVG & SelectMenu adalah custom Fleetora.
 
-### 2.5 Perbaikan UX terakhir (sesi 15 Des, belum push)
+### 2.5 Animasi masuk semua halaman (15 Des sore)
+- Komponen bersama `Reveal` di `components/ui/reveal.tsx`: fade + translateY 10px, stagger 60ms via prop `index` (cap 8), durasi 0,35s ease custom, mati untuk `prefers-reduced-motion`. Hanya transform+opacity (tanpa layout shift).
+- Dipakai di: Dashboard (`main.tsx` — metrik, command bar, panel workspace, tabel aktivitas via `motion.article`/`Reveal`; `dashboard-analytics.tsx` per kartu), Eco Driving (kelima kartu), Planning (kartu per kartu — definisi lokal lama diganti import bersama), dan semua modul `screens.tsx` melalui `PageHeader`/`Panel`(prop `index`)/`DemoBanner` yang kini motion + blok khusus (filter Analytics, grid KPI TenkoDashboard, fade peta & sidebar geser Liveview).
+- Baris tabel & item daftar Liveview sengaja tidak dianimasikan (re-render saat filter/tick akan berkedip). Loading tetap ditangani skeleton existing.
+
+### 2.6 Perbaikan UX terakhir (sesi 15 Des)
 - **Overscroll**: `overscroll-behavior: none` + `overflow-x: clip` di `html/body`, background root mengikuti tema via `:has()` (mode terang tidak lagi menampilkan bidang hitam saat bounce-scroll).
 - **Skeleton loading**: hook tidak lagi mengisi state awal dengan data demo saat Supabase terkonfigurasi — semua kartu/chart Eco Driving + dashboard menampilkan skeleton berdenyut sampai fetch pertama selesai. Data demo hanya muncul sebagai fallback bila env belum diisi (disertai banner "Database belum terhubung…").
 - Branding: logo `assets/images/Logo.png` (KMDI Logistics, transparan tanpa chip putih — teks hitam di tema gelap kontrasnya tipis), favicon tab = truk merah dari `assets/images/logo1.webp` (versi persegi 256px di `public/favicon-logo1.webp`), judul tab **KMDI - Monitoring Center**.
@@ -115,14 +120,15 @@ Frontend **tidak lagi memanggilnya** di mode Supabase langsung. Kode dipertahank
 ## 7. Status Git & Verifikasi
 
 - Branch `Experiment`, remote `origin` (github.com/kyy0x4/Fleetora-Logistic-SaaS).
-- Terakhir push: `fc9cbd9` (dashboard analytics + Eco Driving mode Supabase).
-- **Belum di-push** (perubahan 15 Des setelah commit itu): overscroll fix + skeleton loading, shadcn date picker (popover/calendar/date-picker + penggantian input Eco), SQL planning + halaman Planning Operasional + wiring navigasi, perbaikan label tren planning & batas deviasi KPI.
+- Terakhir push: `a29c46c` + commit animasi semua halaman (15 Des).
+- Sudah ter-push semua pekerjaan 15 Des: overscroll fix + skeleton loading, shadcn date picker, SQL planning + halaman Planning Operasional, chart full-fill + cross-filter status/jam, fix date picker portal, animasi masuk semua halaman (`Reveal` bersama).
+- Rencana lanjutan yang disepakati: fokus kembangkan SaaS ini dulu; trial ingestion GPS 2–5 armada via Supabase (aman di skala itu, anon + RLS existing) sebelum evaluasi perangkat/arsitektur produksi yang lebih besar.
 - `.env*` lokal dan `.env.local` tidak pernah ter-commit (ter-ignore). `assets/.DS_Store` ter-ignore. Folder `.github/skills/skill-inspector/` untracked dari sebelum sesi ini — bukan bagian pekerjaan, biarkan kecuali ingin dibersihkan.
 - Terverifikasi: build web hijau berkali-kali, API test 13/13, RPC/view diuji sebagai `SET ROLE anon` via psql, PostgREST live dengan anon key, screenshot browser (dashboard, Eco Driving, Planning) setelah tiap perubahan besar.
 
 ## 8. Sisa Pekerjaan / Arah Berikutnya
 
-1. **Push** perubahan yang belum ter-commit (lihat §7), lalu deploy Vercel (root `apps/web`, env Supabase).
+1. Deploy Vercel (root `apps/web`, env Supabase).
 2. Halaman **Leadtime** & **Emisi CO₂** masih layar demo generik (`Analytics` di `screens.tsx`) — sambungkan ke Supabase dengan pola yang sama bila dikejar.
 3. **KPI atas dashboard + heatmap + tabel aktivitas** masih hardcoded demo di `main.tsx` — bisa disambungkan ke `fleetora_leadtime_trend` + agregasi armada.
 4. **Liveview / Riwayat / Journal** masih simulasi — tabel `trips`/`leadtimes` sudah siap untuk data asli.

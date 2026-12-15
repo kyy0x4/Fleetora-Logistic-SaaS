@@ -12,6 +12,7 @@ import './index.css'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { Reveal } from '@/components/ui/reveal'
 import {
   defaultAlertLogs,
   ToastNoticeBanner,
@@ -404,8 +405,14 @@ function App() {
                       { label: 'Total Armada', value: '38', change: '+4 dari kemarin', positive: true, Icon: Truck },
                       { label: 'Trip Aktif', value: '12', change: '7 perlu perhatian', positive: false, Icon: MapPin },
                       { label: 'Leadtime Ontime', value: '86%', change: '+3,2%', positive: true, Icon: CircleGauge },
-                    ].map(({ label, value, change, positive, Icon }) => (
-                      <article className="fleetora-summary-metric" key={label}>
+                    ].map(({ label, value, change, positive, Icon }, i) => (
+                      <motion.article
+                        className="fleetora-summary-metric"
+                        key={label}
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : i * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                      >
                         <span className="fleetora-summary-icon"><Icon size={20} strokeWidth={1.6} /></span>
                         <span className="fleetora-summary-copy">
                           <small>{label}</small>
@@ -417,11 +424,12 @@ function App() {
                             </em>
                           </span>
                         </span>
-                      </article>
+                      </motion.article>
                     ))}
                   </div>
                 </section>
 
+                <Reveal index={2}>
                 <section className="fleetora-command-bar" aria-label="Filter dan tindakan">
                   <div className="fleetora-date-button" role="group" aria-label="Periode 09 Desember 2026">
                     <span className="fleetora-command-icon"><CalendarDays size={16} /></span>
@@ -441,9 +449,15 @@ function App() {
                     <Button size="sm" onClick={() => navigate('Liveview')}>Buka Liveview</Button>
                   </div>
                 </section>
+                </Reveal>
 
                 <section className="fleetora-workspace-grid" aria-label="Ringkasan armada dan trip">
-                  <article className="fleetora-panel fleetora-analytics-panel">
+                  <motion.article
+                    className="fleetora-panel fleetora-analytics-panel"
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  >
                     <div className="fleetora-panel-heading">
                       <h2>Leadtime</h2>
                       <div className="fleetora-panel-controls">
@@ -488,9 +502,14 @@ function App() {
                         </div>
                       ))}
                     </div>
-                  </article>
+                  </motion.article>
 
-                  <article className="fleetora-panel fleetora-history-panel">
+                  <motion.article
+                    className="fleetora-panel fleetora-history-panel"
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  >
                     <div className="fleetora-panel-heading">
                       <h2>Riwayat perjalanan</h2>
                       <button className="fleetora-panel-more" aria-label="Buka detail trip" onClick={() => navigate('Journal Trip')}><ArrowUpRight size={15} /></button>
@@ -527,10 +546,15 @@ function App() {
                         </button>
                       </div>
                     </motion.div>
-                  </article>
+                  </motion.article>
 
                   <div className="fleetora-right-stack">
-                    <article className="fleetora-panel fleetora-map-card">
+                    <motion.article
+                      className="fleetora-panel fleetora-map-card"
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+                    >
                       <div className="fleetora-map fleetora-map-compact">
                         <React.Suspense fallback={<div className="fleet-map-loading" role="status">Memuat OpenStreetMap…</div>}>
                           <FleetMap vehicles={fallbackArmada} selectedPlate={selectedVehicle.plate} onSelect={(plate) => {
@@ -543,9 +567,14 @@ function App() {
                           <Maximize2 size={14} />
                         </button>
                       </div>
-                    </article>
+                    </motion.article>
 
-                    <article className="fleetora-panel fleetora-courier-card">
+                    <motion.article
+                      className="fleetora-panel fleetora-courier-card"
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : 0.36, ease: [0.22, 1, 0.36, 1] }}
+                    >
                       <span className="fleetora-courier-avatar">{driverInitials}</span>
                       <span className="fleetora-courier-copy">
                         <small>Driver · {selectedVehicle.plate}</small>
@@ -556,12 +585,13 @@ function App() {
                         <button className="fleetora-panel-more" aria-label="Buka Journal Trip" onClick={() => navigate('Journal Trip')}><Route size={14} /></button>
                         <button className="fleetora-panel-more" aria-label="Buka Liveview" onClick={() => navigate('Liveview')}><MapPin size={14} /></button>
                       </div>
-                    </article>
+                    </motion.article>
                   </div>
                 </section>
 
                 <DashboardAnalytics onNavigate={navigate} />
 
+                <Reveal index={8}>
                 <section className="fleetora-activity-section" aria-label="Aktivitas terbaru">
                   <div className="fleetora-activity-heading">
                     <div className="fleetora-activity-title"><h2>Aktivitas terbaru</h2></div>
@@ -623,6 +653,7 @@ function App() {
                     </table>
                   </div>
                 </section>
+                </Reveal>
               </motion.div>
             ) : (
               <motion.div
