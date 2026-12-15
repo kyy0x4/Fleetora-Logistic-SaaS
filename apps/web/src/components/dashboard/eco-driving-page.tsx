@@ -685,13 +685,17 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
             <TabsTrigger value="custom">Custom</TabsTrigger>
           </TabsList>
         </Tabs>
-        {preset === 'custom' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <DatePicker value={customStart} onChange={setCustomStart} ariaLabel="Tanggal mulai" />
-            <span className="fleetora-soft text-[11px]">s/d</span>
-            <DatePicker value={customEnd} onChange={setCustomEnd} ariaLabel="Tanggal akhir" />
+        <div className="fleetora-filter-expand" data-open={preset === 'custom'}>
+          <div className="fleetora-filter-expand-inner">
+            {preset === 'custom' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <DatePicker value={customStart} onChange={setCustomStart} ariaLabel="Tanggal mulai" />
+                <span className="fleetora-soft text-[11px]">s/d</span>
+                <DatePicker value={customEnd} onChange={setCustomEnd} ariaLabel="Tanggal akhir" />
+              </div>
+            )}
           </div>
-        )}
+        </div>
         <SelectMenu
           ariaLabel="Filter customer"
           value={customer}

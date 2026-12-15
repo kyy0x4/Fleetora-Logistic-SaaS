@@ -50,6 +50,7 @@ html {
   background: #111211;
   overscroll-behavior: none;
   overflow-x: clip;
+  scrollbar-gutter: stable;
 }
 body { margin: 0; min-width: 320px; background: #111211; overscroll-behavior: none; overflow-x: clip; }
 html:has(.fleetora-shell[data-theme="light"]),
@@ -934,6 +935,20 @@ html:has(.fleetora-shell[data-theme="light"]) {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px;
   border: 1px solid var(--border); border-radius: 16px; background: var(--surface);
 }
+/* Semua kontrol filter satu font/ukuran/tinggi (11px Archivo 32px) di semua halaman submodul */
+.fleetora-eco-filterbar button,
+.fleetora-eco-filterbar input,
+.fleetora-eco-filterbar [role="combobox"],
+.fleetora-eco-filterbar [role="tab"] {
+  font-family: Archivo, ui-sans-serif, sans-serif; font-size: 11px; font-weight: 500;
+}
+.fleetora-eco-filterbar .fleetora-button { height: 32px; }
+.fleetora-eco-filterbar [role="tablist"] { height: 32px; }
+/* Baris kontrol bersyarat (Custom Eco) mengembang halus, bukan melompat */
+.fleetora-filter-expand { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s ease; }
+.fleetora-filter-expand[data-open="true"] { grid-template-rows: 1fr; }
+.fleetora-filter-expand-inner { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .fleetora-filter-expand { transition: none; } }
 .fleetora-eco-date-input {
   height: 34px; padding: 0 10px; color: var(--text-primary);
   border: 1px solid var(--border); border-radius: 10px; background: var(--frame-bg);
@@ -1039,7 +1054,7 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-driver-photo-fallback { display: inline-grid; place-items: center; color: var(--text-muted); font-weight: 650; letter-spacing: .02em; }
 
 /* Journal Trip: kolom daftar scroll di dalam kartu yang tingginya sejajar */
-.fleetora-journal-scroll { flex: 1; min-height: 0; overflow-y: auto; max-height: 600px; }
+.fleetora-journal-scroll { flex: 1; min-height: min(320px, 50vh); overflow-y: auto; max-height: 600px; }
 
 /* Recent Activities */
 .fleetora-activity-section { display: grid; gap: 10px; margin-top: 2px; }
@@ -1748,8 +1763,8 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-login-fieldnote.is-error { color: var(--danger); }
 .fleetora-login-fieldnote.is-warn { color: var(--warning); }
 .fleetora-login-input-invalid { border-color: var(--danger); }
-.fleetora-login-glass .fleetora-button-ghost { color: rgba(255, 255, 255, .85); }
-.fleetora-login-glass .fleetora-button-ghost:hover { color: #ffffff; background: rgba(255, 255, 255, .12); }
+/* Header landing mengikuti tema (logo selalu terbaca di chip gelap) */
+.fleetora-landing-logo-chip { display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 10px; background: #141412; }
 .fleetora-login-kicker {
   display: flex; align-items: center; gap: 10px;
   font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -1792,10 +1807,15 @@ html:has(.fleetora-shell[data-theme="light"]) {
     linear-gradient(180deg, rgba(17, 18, 17, .38) 0%, transparent 26%, transparent 58%, rgba(17, 18, 17, .5) 100%),
     linear-gradient(90deg, rgba(17, 18, 17, .28) 0%, transparent 55%);
 }
-.fleetora-landing-nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px clamp(20px, 3vw, 40px); }
-.fleetora-landing-links { display: flex; gap: 4px; padding: 6px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; background: rgba(17, 18, 17, .32); backdrop-filter: blur(10px); }
-.fleetora-landing-links a { padding: 7px 16px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #f4f4f1; text-decoration: none; }
-.fleetora-landing-links a:hover { background: rgba(255, 255, 255, .16); }
+.fleetora-landing-nav {
+  position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 16px clamp(20px, 3vw, 40px);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border-bottom: 1px solid var(--border); backdrop-filter: blur(10px);
+}
+.fleetora-landing-links { display: flex; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--surface) 65%, transparent); backdrop-filter: blur(10px); }
+.fleetora-landing-links a { padding: 7px 16px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-primary); text-decoration: none; }
+.fleetora-landing-links a:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
 .fleetora-landing-hero-body {
   position: relative; z-index: 2; display: flex; flex: 1; flex-direction: column; justify-content: space-between;
   width: 100%; max-width: 1440px; margin-inline: auto; padding: 30px clamp(20px, 3vw, 40px) 26px;
@@ -1838,7 +1858,7 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-landing-contact p { max-width: 52ch; margin-top: 10px; font-size: 13px; line-height: 1.65; color: #a6a7a1; }
 .fleetora-landing-contact-note { color: #c9cac4; }
 .fleetora-landing-contact-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.fleetora-landing-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 44px; padding: 20px 0 26px; border-top: 1px solid rgba(255, 255, 255, .12); font-size: 12px; color: #ffffff; }
+.fleetora-landing-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 44px; padding: 20px clamp(20px, 3vw, 40px) 26px; background: #ffffff; color: #191a18; font-size: 12px; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (max-width: 900px) {
   .fleetora-landing-links { display: none; }

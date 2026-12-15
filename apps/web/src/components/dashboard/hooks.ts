@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { supabase } from '@/lib/supabase'
+import { supabase as LIVE_SUPABASE } from '@/lib/supabase'
 import {
   ecoBreakdownData,
   ecoMapPointsDemo,
@@ -57,6 +57,19 @@ export interface EcoQueryParams {
   end?: string
   customer?: string
   area?: string
+}
+
+function isDemoMode(): boolean {
+  try {
+    return localStorage.getItem('fleetora-demo-bypass') === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Client live hanya di luar mode demo; mode demo selalu memakai data demo lokal. */
+function db() {
+  return isDemoMode() ? null : LIVE_SUPABASE
 }
 
 const MONTH_ABBR_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -204,17 +217,17 @@ export function useEcoBreakdown(): { categories: EcoCategory[]; total: number; l
   const [categories, setCategories] = React.useState<EcoCategory[]>(ecoBreakdownData)
   const [total, setTotal] = React.useState(() => ecoBreakdownData.reduce((s, c) => s + c.count, 0))
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setCategories(ecoBreakdownData)
       setLive(false)
       setLoading(false)
       return
     }
-    supabase
+    db()!
       .rpc('fleetora_eco_trend', { p_start: null, p_end: null, p_days: 30, p_customer: null, p_area: null })
       .then(({ data, error }) => {
         if (cancelled) return
@@ -249,18 +262,18 @@ export function useEcoViolations(filter: ViolationFilter): { rows: EcoViolation[
   const [rows, setRows] = React.useState<EcoViolation[]>(demoRows)
   const [live, setLive] = React.useState(false)
   const [total30d, setTotal30d] = React.useState(128)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setRows(filter === 'semua' ? ecoViolationsData : ecoViolationsData.filter((v) => v.severity === filter))
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    let query = supabase
+    let query = db()!
       .from('fleetora_eco_parsed')
       .select(PARSED_COLUMNS)
       .order('d', { ascending: false })
@@ -270,7 +283,7 @@ export function useEcoViolations(filter: ViolationFilter): { rows: EcoViolation[
     if (filter !== 'semua') query = query.eq('severity', filter)
     void Promise.all([
       query,
-      supabase.rpc('fleetora_eco_trend', { p_start: null, p_end: null, p_days: 30, p_customer: null, p_area: null }),
+      db()!.rpc('fleetora_eco_trend', { p_start: null, p_end: null, p_days: 30, p_customer: null, p_area: null }),
     ]).then(([violationsResult, trendResult]) => {
       if (cancelled) return
       setLoading(false)
@@ -298,12 +311,12 @@ export function useEcoTrend(params: EcoQueryParams & { days?: number }): { point
   const [points, setPoints] = React.useState<EcoTrendPoint[]>(() => ecoTrendDemo(demoDaysFromRange(params)))
   const [live, setLive] = React.useState(false)
   const [settled, setSettled] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(params)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setPoints(ecoTrendDemo(demoDaysFromRange(params)))
       setLive(false)
       setSettled(true)
@@ -311,7 +324,7 @@ export function useEcoTrend(params: EcoQueryParams & { days?: number }): { point
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_eco_trend', {
         p_start: params.start ?? null,
         p_end: params.end ?? null,
@@ -357,19 +370,19 @@ export function useEcoTopDrivers(
   const demo = mode === 'safest' ? ecoSafestDriversDemo : ecoTopDriversDemo
   const [drivers, setDrivers] = React.useState<EcoDriverRank[]>(demo)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(params)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setDrivers(mode === 'safest' ? ecoSafestDriversDemo : ecoTopDriversDemo)
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_eco_top_drivers', {
         p_mode: mode,
         p_start: params.start ?? null,
@@ -411,13 +424,13 @@ export function useEcoMapPoints(
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setPoints(ecoMapPointsDemo)
       setLive(false)
       setSettled(true)
       return
     }
-    supabase
+    db()!
       .rpc('fleetora_eco_map_points', {
         p_start: params.start ?? null,
         p_end: params.end ?? null,
@@ -474,7 +487,7 @@ export function useEcoMapPoints(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
-  return { points, live, settled, loading: supabase ? !settled : false }
+  return { points, live, settled, loading: db()! ? !settled : false }
 }
 
 export interface EcoFilterOption {
@@ -496,13 +509,13 @@ export function useEcoFilterOptions(): { customers: EcoFilterOption[]; areas: Ec
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setLive(false)
       return
     }
     void Promise.all([
-      supabase.from('fleetora_eco_customers').select('value,count').order('count', { ascending: false }).limit(30),
-      supabase.from('fleetora_eco_areas').select('value,count').order('count', { ascending: false }).limit(30),
+      db()!.from('fleetora_eco_customers').select('value,count').order('count', { ascending: false }).limit(30),
+      db()!.from('fleetora_eco_areas').select('value,count').order('count', { ascending: false }).limit(30),
     ]).then(([customerResult, areaResult]) => {
       if (cancelled) return
       if (!customerResult.error && customerResult.data?.length) setCustomers(customerResult.data as EcoFilterOption[])
@@ -558,11 +571,11 @@ export function useViolationLogs(filters: ViolationLogFilters): {
       const { q, severity, category, start, end, customer, area } = filtersRef.current
       setLoading(true)
       try {
-        if (!supabase) {
+        if (!db()) {
           applyDemoFallback(offset, append)
           return
         }
-        let query = supabase
+        let query = db()!
           .from('fleetora_eco_parsed')
           .select(PARSED_COLUMNS, { count: 'exact' })
           .order('d', { ascending: false })
@@ -640,19 +653,19 @@ function planningRpcParams(filters: PlanningFilters) {
 export function usePlanningKpi(filters: PlanningFilters): { kpi: PlanningKpi; live: boolean; loading: boolean } {
   const [kpi, setKpi] = React.useState<PlanningKpi>(planningKpiDemo)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(filters)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setKpi(planningKpiDemo)
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_planning_kpi', planningRpcParams(filters))
       .then(({ data, error }) => {
         if (cancelled) return
@@ -677,19 +690,19 @@ export function usePlanningKpi(filters: PlanningFilters): { kpi: PlanningKpi; li
 export function usePlanningTrend(filters: PlanningFilters): { points: PlanningTrendPoint[]; live: boolean; loading: boolean } {
   const [points, setPoints] = React.useState<PlanningTrendPoint[]>(() => planningTrendDemo(30))
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(filters)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setPoints(planningTrendDemo(30))
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_planning_trend', planningRpcParams(filters))
       .then(({ data, error }) => {
         if (cancelled) return
@@ -722,19 +735,19 @@ export function usePlanningTujuan(
 ): { items: { tujuan: string; total: number }[]; live: boolean; loading: boolean } {
   const [items, setItems] = React.useState(planningTujuanDemo)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(filters)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setItems(planningTujuanDemo)
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_planning_tujuan_breakdown', planningRpcParams(filters))
       .then(({ data, error }) => {
         if (cancelled) return
@@ -761,19 +774,19 @@ export function usePlanningRitase(
 ): { items: { ritase: string; total: number }[]; live: boolean; loading: boolean } {
   const [items, setItems] = React.useState(planningRitaseDemo)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(filters)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setItems(planningRitaseDemo)
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_planning_ritase_stats', planningRpcParams(filters))
       .then(({ data, error }) => {
         if (cancelled) return
@@ -800,19 +813,19 @@ export function usePlanningHourly(
 ): { items: { jam: number; total: number }[]; live: boolean; loading: boolean } {
   const [items, setItems] = React.useState(planningHourlyDemo)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(filters)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setItems(planningHourlyDemo)
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_planning_hourly', planningRpcParams(filters))
       .then(({ data, error }) => {
         if (cancelled) return
@@ -853,19 +866,19 @@ export function usePlanningTopArmada(
 ): { items: PlanningTopArmada[]; live: boolean; loading: boolean } {
   const [items, setItems] = React.useState<PlanningTopArmada[]>(planningTopArmadaDemo)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(filters)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setItems(planningTopArmadaDemo)
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_planning_top_armada', { ...planningRpcParams(filters), p_limit: 10 })
       .then(({ data, error }) => {
         if (cancelled) return
@@ -892,19 +905,19 @@ export function usePlanningTopDrivers(
 ): { items: PlanningTopDriver[]; live: boolean; loading: boolean } {
   const [items, setItems] = React.useState<PlanningTopDriver[]>(planningTopDriversDemo)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(filters)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setItems(planningTopDriversDemo)
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_planning_top_drivers', { ...planningRpcParams(filters), p_limit: 10 })
       .then(({ data, error }) => {
         if (cancelled) return
@@ -945,16 +958,16 @@ export function usePlanningOptions(): PlanningOptions & { live: boolean } {
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setOptions(demo)
       setLive(false)
       return
     }
     void Promise.all([
-      supabase.from('fleetora_planning_armada').select('nopol,pool,model').order('nopol').limit(600),
-      supabase.from('fleetora_planning_drivers').select('id,name,area').order('name').limit(600),
-      supabase.from('fleetora_planning_tujuan').select('value,count').order('count', { ascending: false }).limit(60),
-      supabase.from('fleetora_planning_ritase_options').select('value,count').order('count', { ascending: false }).limit(30),
+      db()!.from('fleetora_planning_armada').select('nopol,pool,model').order('nopol').limit(600),
+      db()!.from('fleetora_planning_drivers').select('id,name,area').order('name').limit(600),
+      db()!.from('fleetora_planning_tujuan').select('value,count').order('count', { ascending: false }).limit(60),
+      db()!.from('fleetora_planning_ritase_options').select('value,count').order('count', { ascending: false }).limit(30),
     ]).then(([armadaRes, driverRes, tujuanRes, ritaseRes]) => {
       if (cancelled) return
       const next: PlanningOptions = { ...demo }
@@ -1037,11 +1050,11 @@ export function usePlanningTrips(filters: PlanningFilters): {
     async (offset: number, append: boolean) => {
       setLoading(true)
       try {
-        if (!supabase) {
+        if (!db()) {
           applyDemoFallback(offset, append)
           return
         }
-        const { data, error } = await supabase.rpc('fleetora_planning_trips', {
+        const { data, error } = await db()!.rpc('fleetora_planning_trips', {
           ...planningRpcParams(filtersRef.current),
           p_limit: pageSize,
           p_offset: offset,
@@ -1102,19 +1115,19 @@ function useLtRows<T>(
 ): { rows: T[]; live: boolean; loading: boolean } {
   const [rows, setRows] = React.useState<T[]>(() => demo())
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(params)
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setRows(demo())
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase.rpc(rpcName, params).then(({ data, error }) => {
+    db()!.rpc(rpcName, params).then(({ data, error }) => {
       if (cancelled) return
       setLoading(false)
       if (error) {
@@ -1222,12 +1235,12 @@ export function useLeadtimeTrips(filters: LeadtimePageFilters): {
     async (offset: number, append: boolean) => {
       setLoading(true)
       try {
-        if (!supabase) {
+        if (!db()) {
           applyDemoFallback(offset, append)
           return
         }
         const f = filtersRef.current
-        const { data, error } = await supabase.rpc('fleetora_lt_trips', {
+        const { data, error } = await db()!.rpc('fleetora_lt_trips', {
           ...ltRpcParams(f),
           p_process: f.process && f.process !== 'semua' ? f.process : null,
           p_reason: f.reason && f.reason !== 'semua' ? f.reason : null,
@@ -1269,9 +1282,9 @@ export function useLeadtimeAreas(): { value: string; label: string; hint?: strin
   }))
   const [options, setOptions] = React.useState(demoOptions)
   React.useEffect(() => {
-    if (!supabase) return
+    if (!db()) return
     let cancelled = false
-    supabase
+    db()!
       .from('fleetora_lt_areas')
       .select('value,count')
       .order('count', { ascending: false })
@@ -1353,13 +1366,13 @@ export function useJournalTrips(filters: JournalFilters): {
   const [rows, setRows] = React.useState<JournalTripRow[]>(() => demoRows())
   const [total, setTotal] = React.useState(0)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
   const key = JSON.stringify(filters)
 
   React.useEffect(() => {
     const f = filters
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       const filtered = filterJournalDemo(f)
       setRows(filtered.slice(0, 200))
       setTotal(filtered.length)
@@ -1368,7 +1381,7 @@ export function useJournalTrips(filters: JournalFilters): {
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .rpc('fleetora_journal_trips', {
         p_start: f.start ?? null,
         p_end: f.end ?? null,
@@ -1425,12 +1438,12 @@ export function useJournalOptions(): JournalOptions {
   }, [])
   const [options, setOptions] = React.useState<JournalOptions>(demo)
   React.useEffect(() => {
-    if (!supabase) return
+    if (!db()) return
     let cancelled = false
     void Promise.all([
-      supabase.from('fleetora_journal_areas').select('value,count').order('count', { ascending: false }).limit(60),
-      supabase.from('fleetora_journal_shifts').select('value,count').order('count', { ascending: false }).limit(10),
-      supabase.from('fleetora_planning_ritase_options').select('value,count').order('count', { ascending: false }).limit(30),
+      db()!.from('fleetora_journal_areas').select('value,count').order('count', { ascending: false }).limit(60),
+      db()!.from('fleetora_journal_shifts').select('value,count').order('count', { ascending: false }).limit(10),
+      db()!.from('fleetora_planning_ritase_options').select('value,count').order('count', { ascending: false }).limit(30),
     ]).then(([areaRes, shiftRes, ritaseRes]) => {
       if (cancelled) return
       const toOpts = (res: { data: unknown; error: unknown }) =>
@@ -1463,18 +1476,18 @@ export function useDashboardSummary(): { summary: DashboardSummary; live: boolea
   const demo = React.useMemo(() => dashboardSummaryDemo(), [])
   const [summary, setSummary] = React.useState<DashboardSummary>(demo)
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setSummary(demo)
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase.rpc('fleetora_dashboard_summary', {}).then(({ data, error }) => {
+    db()!.rpc('fleetora_dashboard_summary', {}).then(({ data, error }) => {
       if (cancelled) return
       setLoading(false)
       const row = Array.isArray(data) ? (data[0] as DashboardSummary | undefined) : undefined
@@ -1497,20 +1510,20 @@ export function useDashboardSummary(): { summary: DashboardSummary; live: boolea
 /** Trip terbaru untuk panel Riwayat & tabel Aktivitas (tab Trip). */
 export function useDashboardTrips(limit = 30): { rows: JournalTripRow[]; live: boolean; loading: boolean } {
   const demo = React.useCallback(() => dashboardTripsDemo().slice(0, limit), [limit])
-  const [rows, setRows] = React.useState<JournalTripRow[]>(() => (supabase ? [] : demo()))
+  const [rows, setRows] = React.useState<JournalTripRow[]>(() => (db() ? [] : demo()))
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setRows(demo())
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase.rpc('fleetora_dashboard_trips', { p_limit: limit }).then(({ data, error }) => {
+    db()!.rpc('fleetora_dashboard_trips', { p_limit: limit }).then(({ data, error }) => {
       if (cancelled) return
       setLoading(false)
       if (error) {
@@ -1532,20 +1545,20 @@ export function useDashboardTrips(limit = 30): { rows: JournalTripRow[]; live: b
 /** Pelanggaran eco terbaru untuk tabel Aktivitas (tab Eco Driving). */
 export function useDashboardEcoActivities(limit = 30): { rows: EcoViolation[]; live: boolean; loading: boolean } {
   const demo = React.useCallback(() => ecoViolationsData.slice(0, limit), [limit])
-  const [rows, setRows] = React.useState<EcoViolation[]>(() => (supabase ? [] : demo()))
+  const [rows, setRows] = React.useState<EcoViolation[]>(() => (db() ? [] : demo()))
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setRows(demo())
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase
+    db()!
       .from('fleetora_eco_parsed')
       .select(PARSED_COLUMNS)
       .not('d', 'is', null)
@@ -1575,20 +1588,20 @@ export function useDashboardEcoActivities(limit = 30): { rows: EcoViolation[]; l
 /** Tenko checks terbaru untuk tabel Aktivitas (tab Tenko). */
 export function useDashboardTenko(limit = 30): { rows: DashboardTenkoRow[]; live: boolean; loading: boolean } {
   const demo = React.useCallback(() => dashboardTenkoDemo.slice(0, limit), [limit])
-  const [rows, setRows] = React.useState<DashboardTenkoRow[]>(() => (supabase ? [] : demo()))
+  const [rows, setRows] = React.useState<DashboardTenkoRow[]>(() => (db() ? [] : demo()))
   const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
+  const [loading, setLoading] = React.useState(!!db())
 
   React.useEffect(() => {
     let cancelled = false
-    if (!supabase) {
+    if (!db()) {
       setRows(demo())
       setLive(false)
       setLoading(false)
       return
     }
     setLoading(true)
-    supabase.rpc('fleetora_dashboard_tenko', { p_limit: limit }).then(({ data, error }) => {
+    db()!.rpc('fleetora_dashboard_tenko', { p_limit: limit }).then(({ data, error }) => {
       if (cancelled) return
       setLoading(false)
       if (error) {
