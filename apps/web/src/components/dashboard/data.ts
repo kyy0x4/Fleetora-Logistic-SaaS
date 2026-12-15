@@ -449,6 +449,34 @@ export type JournalTripRow = {
   total_count?: number
 }
 
+export type DashboardSummary = {
+  ref_date: string
+  total_armada: number
+  armada_beroperasi: number
+  driver_bertugas: number
+  trip_total: number
+  trip_selesai: number
+  trip_aktif: number
+  trip_menunggu: number
+  trip_late: number
+  tenko_ready: number
+  tenko_restricted: number
+  tenko_total: number
+}
+
+export type DashboardTenkoRow = {
+  id: string
+  tanggal: string
+  waktu: string | null
+  driver: string
+  nopol: string
+  shift: string
+  area: string
+  status: string
+  fail_reason: string
+  rute: string
+}
+
 export const LT_PROCESS_LABEL: Record<LtProcessKey, string> = {
   OUTPOOL: 'Outpool',
   IN_PDC: 'In PDC',
@@ -556,6 +584,42 @@ export function journalTripsDemo(): JournalTripRow[] {
     status: 'SELESAI',
   }))
 }
+
+/** Trip terbaru untuk dashboard (demo): tanggal & jam rencana terbaru dulu. */
+export function dashboardTripsDemo(): JournalTripRow[] {
+  return [...journalTripsDemo()].sort(
+    (a, b) => b.tanggal.localeCompare(a.tanggal) || (b.plan_dccp ?? '').localeCompare(a.plan_dccp ?? ''),
+  )
+}
+
+/** Ringkasan dashboard demo dihitung dari trip demo pada tanggal terbarunya. */
+export function dashboardSummaryDemo(): DashboardSummary {
+  const rows = journalTripsDemo()
+  const refDate = rows.reduce((max, r) => (r.tanggal > max ? r.tanggal : max), rows[0]?.tanggal ?? '')
+  const refRows = rows.filter((r) => r.tanggal === refDate)
+  return {
+    ref_date: refDate,
+    total_armada: new Set(rows.map((r) => r.nopol).filter(Boolean)).size,
+    armada_beroperasi: new Set(refRows.map((r) => r.nopol).filter(Boolean)).size,
+    driver_bertugas: new Set(refRows.map((r) => r.driver).filter(Boolean)).size,
+    trip_total: refRows.length,
+    trip_selesai: refRows.filter((r) => r.status === 'SELESAI').length,
+    trip_aktif: refRows.filter((r) => r.status === 'BERANGKAT' || r.status === 'LOADING' || r.status === 'DI_TUJUAN').length,
+    trip_menunggu: refRows.filter((r) => r.status === 'MENUNGGU').length,
+    trip_late: refRows.filter((r) => (r.dev_outpool ?? -1) > 15).length,
+    tenko_ready: dashboardTenkoDemo.filter((r) => r.tanggal === refDate && r.status === 'READY').length,
+    tenko_restricted: dashboardTenkoDemo.filter(
+      (r) => r.tanggal === refDate && (r.status === 'RESTRICTED' || r.status === 'BLOCKED'),
+    ).length,
+    tenko_total: dashboardTenkoDemo.filter((r) => r.tanggal === refDate).length,
+  }
+}
+
+export const dashboardTenkoDemo: DashboardTenkoRow[] = [
+  { id: 'TNK-DEMO-1', tanggal: '2026-12-15', waktu: '2026-12-15T09:10:00+07:00', driver: 'Budi Santoso', nopol: 'B 9123 UT', shift: 'DAY SHIFT', area: 'JBK', status: 'READY', fail_reason: '', rute: 'Gudang A — Toko Melati' },
+  { id: 'TNK-DEMO-2', tanggal: '2026-12-15', waktu: '2026-12-15T08:52:00+07:00', driver: 'Rudi Hartono', nopol: 'B 4451 TX', shift: 'DAY SHIFT', area: 'JBK', status: 'RESTRICTED', fail_reason: 'APD belum lengkap (Helm)', rute: 'Gudang A — Pelabuhan' },
+  { id: 'TNK-DEMO-3', tanggal: '2026-12-15', waktu: '2026-12-15T08:30:00+07:00', driver: 'Agus Prasetyo', nopol: 'B 7822 KJ', shift: 'DAY SHIFT', area: 'JBK', status: 'READY', fail_reason: '', rute: 'Pabrik Cikarang — Toko B' },
+]
 
 function clockToMin(value: string | null): number | null {
   if (!value) return null

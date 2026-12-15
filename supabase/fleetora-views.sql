@@ -1180,6 +1180,103 @@ $$;
 GRANT EXECUTE ON FUNCTION public.fleetora_lt_fleet_planning(date, date, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_journal_vehicles(date, date, text, text, text) TO anon, authenticated;
 
+-- ===========================================================================
+-- Dashboard (mulai di sini)
+-- Sumber: public.trips, public.armada, public.tenko_checks.
+-- Tanggal referensi = tanggal trip terakhir bila p_date kosong.
+-- ===========================================================================
+
+-- RPC: ringkasan dashboard pada tanggal referensi
+CREATE OR REPLACE FUNCTION public.fleetora_dashboard_summary(p_date date DEFAULT NULL)
+RETURNS TABLE(ref_date date, total_armada int, armada_beroperasi int, driver_bertugas int,
+              trip_total int, trip_selesai int, trip_aktif int, trip_menunggu int, trip_late int,
+              tenko_ready int, tenko_restricted int, tenko_total int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_ref date;
+BEGIN
+  SELECT coalesce(p_date, max(tanggal)) INTO v_ref FROM public.trips;
+
+  RETURN QUERY
+  SELECT v_ref,
+    (SELECT count(*)::int FROM public.armada WHERE coalesce(nopol, '') <> ''),
+    count(DISTINCT nullif(t.no_polisi, ''))::int,
+    count(DISTINCT t.driver_id)::int,
+    count(*)::int,
+    count(*) FILTER (WHERE t.actual_unloading IS NOT NULL)::int,
+    count(*) FILTER (WHERE t.actual_outpool IS NOT NULL AND t.actual_unloading IS NULL)::int,
+    count(*) FILTER (WHERE t.actual_outpool IS NULL)::int,
+    count(*) FILTER (WHERE public.fleetora_dev_minutes(t.plan_dccp, t.actual_outpool) > 15)::int,
+    (SELECT count(*)::int FROM public.tenko_checks tc WHERE tc.tanggal = v_ref AND tc.status = 'READY'),
+    (SELECT count(*)::int FROM public.tenko_checks tc WHERE tc.tanggal = v_ref AND tc.status IN ('RESTRICTED', 'BLOCKED')),
+    (SELECT count(*)::int FROM public.tenko_checks tc WHERE tc.tanggal = v_ref)
+  FROM public.trips t
+  WHERE t.tanggal = v_ref;
+END;
+$$;
+
+-- RPC: trip terbaru untuk dashboard (urutan aktivitas terakhir)
+CREATE OR REPLACE FUNCTION public.fleetora_dashboard_trips(p_limit int DEFAULT 30)
+RETURNS TABLE(id text, tanggal date, nopol text, driver text, driver_id uuid, shift text, ritase text, area text,
+              pdc_muat text, pdc_bongkar text,
+              plan_dccp time, actual_outpool time, dev_outpool int,
+              actual_in_pdc time, actual_out_pdc time, loading_minutes int,
+              plan_unloading time, actual_unloading time, dev_unloading int,
+              status text, driver_avatar text, total_count bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  RETURN QUERY
+  SELECT
+    t.id::text, t.tanggal,
+    coalesce(t.no_polisi, '')::text,
+    coalesce(d.name, '')::text,
+    t.driver_id,
+    coalesce(t.shift, '')::text,
+    coalesce(t.ritase_no, '')::text,
+    coalesce(t.area, '')::text,
+    coalesce(t.pdc_muat, '')::text,
+    coalesce(t.pdc_bongkar, '')::text,
+    t.plan_dccp, t.actual_outpool, public.fleetora_dev_minutes(t.plan_dccp, t.actual_outpool),
+    t.actual_in_pdc, t.actual_out_pdc, public.fleetora_dev_minutes(t.actual_in_pdc, t.actual_out_pdc),
+    t.plan_unloading, t.actual_unloading, public.fleetora_dev_minutes(t.plan_unloading, t.actual_unloading),
+    CASE
+      WHEN t.actual_unloading IS NOT NULL THEN 'SELESAI'
+      WHEN t.actual_out_pdc IS NOT NULL THEN 'DI_TUJUAN'
+      WHEN t.actual_in_pdc IS NOT NULL THEN 'LOADING'
+      WHEN t.actual_outpool IS NOT NULL THEN 'BERANGKAT'
+      ELSE 'MENUNGGU'
+    END,
+    coalesce(d.avatar_url, d.coaching_photo_url)::text,
+    count(*) OVER()::bigint
+  FROM public.trips t
+  LEFT JOIN public.drivers d ON d.id = t.driver_id
+  ORDER BY t.tanggal DESC,
+    coalesce(t.actual_unloading, t.actual_out_pdc, t.actual_in_pdc, t.actual_outpool) DESC NULLS LAST,
+    t.plan_dccp DESC NULLS LAST, t.no_polisi ASC
+  LIMIT greatest(coalesce(p_limit, 30), 1);
+END;
+$$;
+
+-- RPC: tenko checks terbaru untuk dashboard
+CREATE OR REPLACE FUNCTION public.fleetora_dashboard_tenko(p_limit int DEFAULT 30)
+RETURNS TABLE(id text, tanggal date, waktu timestamptz, driver text, nopol text, shift text, area text,
+              status text, fail_reason text, rute text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  RETURN QUERY
+  SELECT tc.id::text, tc.tanggal, tc.created_at,
+    coalesce(tc.driver_name, '')::text, coalesce(tc.nopol, '')::text,
+    coalesce(tc.shift, '')::text, coalesce(tc.area, '')::text,
+    coalesce(tc.status, '')::text, coalesce(tc.fail_reason, '')::text, coalesce(tc.rute_tujuan, '')::text
+  FROM public.tenko_checks tc
+  ORDER BY tc.created_at DESC NULLS LAST, tc.tanggal DESC
+  LIMIT greatest(coalesce(p_limit, 30), 1);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.fleetora_dashboard_summary(date) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_dashboard_trips(int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_dashboard_tenko(int) TO anon, authenticated;
+
 -- Kunci hak akses view: default Supabase memberi ALL privilege ke anon/authenticated
 -- pada objek baru; view fleetora_* hanya boleh SELECT (tidak ada yang perlu INSERT/UPDATE).
 REVOKE ALL ON public.fleetora_eco_areas, public.fleetora_eco_customers, public.fleetora_eco_parsed,

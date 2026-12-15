@@ -25,7 +25,15 @@ import { FleetoraScreen } from '@/components/screens'
 import { DashboardAnalytics } from '@/components/dashboard/dashboard-analytics'
 import { LoginPage, hasDemoBypass, setDemoBypass } from '@/components/login-page'
 import { supabase } from '@/lib/supabase'
-import { useLeadtimeDailyTrend } from '@/components/dashboard/hooks'
+import {
+  useDashboardEcoActivities,
+  useDashboardSummary,
+  useDashboardTenko,
+  useDashboardTrips,
+  useLeadtimeDailyTrend,
+} from '@/components/dashboard/hooks'
+import { DriverAvatar } from '@/components/ui/driver-avatar'
+import type { DashboardTenkoRow, JournalTripRow } from '@/components/dashboard/data'
 import type { FleetVehicle } from '@/components/fleet-map'
 
 const FleetMap = React.lazy(() => import('@/components/fleet-map').then(({ FleetMap: Map }) => ({ default: Map })))
@@ -35,12 +43,6 @@ const fallbackArmada: FleetVehicle[] = [
   { plate: 'B 4451 TX', driver: 'Rudi Hartono', status: 'DITAHAN', speed: 0, location: 'Gudang A', position: [-6.1366, 106.8798] },
   { plate: 'B 7822 KJ', driver: 'Agus Prasetyo', status: 'DI_TUJUAN', speed: 12, location: 'Toko Melati', position: [-6.333, 107.133] },
   { plate: 'B 2109 RF', driver: 'Andi Wijaya', status: 'OFFLINE', speed: 0, location: 'Pool Utama', position: [-6.245, 106.85] },
-]
-
-const trips = [
-  { id: 'TRP-2401', plate: 'B 9123 UT', driver: 'Budi Santoso', customer: 'Toko Melati', route: 'Gudang A — Toko Melati', status: 'BERANGKAT', eta: '09:42 WIB', progress: 72 },
-  { id: 'TRP-2402', plate: 'B 4451 TX', driver: 'Rudi Hartono', customer: 'PT Samudra Logistik', route: 'Gudang A — Pelabuhan', status: 'DITAHAN', eta: 'Ditahan', progress: 18 },
-  { id: 'TRP-2403', plate: 'B 7822 KJ', driver: 'Agus Prasetyo', customer: 'Pabrik Cikarang', route: 'Pabrik Cikarang — Toko B', status: 'DI_TUJUAN', eta: '10:05 WIB', progress: 88 },
 ]
 
 const navGroups = [
@@ -78,6 +80,7 @@ type LeadtimeRange = 'Hari' | 'Minggu' | 'Bulan' | 'Kuartal'
 type ActivityTab = 'Trip' | 'Eco Driving' | 'Tenko'
 type ActivityRow = {
   id: string
+  displayId?: string
   subject: string
   detail: string
   plate: string
@@ -86,51 +89,82 @@ type ActivityRow = {
   status: string
 }
 
-const activityRows: Record<ActivityTab, ActivityRow[]> = {
-  Trip: [
-    { id: 'TRP-2401', subject: 'Toko Melati', detail: 'Gudang A — Toko Melati', plate: 'B 9123 UT', driver: 'Budi Santoso', time: '09:42 WIB', status: 'BERANGKAT' },
-    { id: 'TRP-2402', subject: 'PT Samudra Logistik', detail: 'Gudang A — Pelabuhan', plate: 'B 4451 TX', driver: 'Rudi Hartono', time: 'Ditahan', status: 'DITAHAN' },
-    { id: 'TRP-2403', subject: 'Pabrik Cikarang', detail: 'Pabrik Cikarang — Toko B', plate: 'B 7822 KJ', driver: 'Agus Prasetyo', time: '10:05 WIB', status: 'DI_TUJUAN' },
-    { id: 'TRP-2398', subject: 'Gudang Utara', detail: 'Gudang Utara — Depo Utama', plate: 'B 2109 RF', driver: 'Andi Wijaya', time: 'Terlambat 18 mnt', status: 'TERLAMBAT' },
-  ],
-  'Eco Driving': [
-    { id: 'ECO-0912', subject: 'Pengereman mendadak', detail: 'Kecepatan 52 → 21 km/jam', plate: 'B 9123 UT', driver: 'Budi Santoso', time: '09:12 WIB', status: 'PERLU TINJAUAN' },
-    { id: 'ECO-0855', subject: 'Overspeed', detail: 'Estimasi kecepatan di atas batas', plate: 'B 7822 KJ', driver: 'Agus Prasetyo', time: '08:55 WIB', status: 'PERINGATAN' },
-    { id: 'ECO-0842', subject: 'Akselerasi berlebih', detail: 'Event terdeteksi dari smartphone', plate: 'B 4451 TX', driver: 'Rudi Hartono', time: '08:42 WIB', status: 'PERLU TINJAUAN' },
-  ],
-  Tenko: [
-    { id: 'TNK-0910', subject: 'Pemeriksaan sebelum trip', detail: 'Hasil normal · 4 item selesai', plate: 'B 9123 UT', driver: 'Budi Santoso', time: '09:10 WIB', status: 'NORMAL' },
-    { id: 'TNK-0852', subject: 'Pemeriksaan sebelum trip', detail: 'Pemeriksaan perlu ditinjau', plate: 'B 4451 TX', driver: 'Rudi Hartono', time: '08:52 WIB', status: 'ABNORMAL' },
-    { id: 'TNK-0830', subject: 'Pemeriksaan sebelum trip', detail: 'Catatan supervisor tersedia', plate: 'B 7822 KJ', driver: 'Agus Prasetyo', time: '08:30 WIB', status: 'PERHATIAN' },
-  ],
+function fmtClock(time: string | null | undefined): string {
+  return time ? `${time.slice(0, 5)} WIB` : '—'
 }
 
-const tripCheckpoints: Record<string, { name: string; type: string; time: string; status: string }[]> = {
-  'TRP-2401': [
-    { name: 'Pool Utama', type: 'Titik awal', time: '06:54 WIB', status: 'SELESAI' },
-    { name: 'Gudang A', type: 'Muat', time: '07:51 WIB', status: 'SELESAI' },
-    { name: 'Rest Area KM 57', type: 'Transit', time: '08:38 WIB', status: 'SELESAI' },
-    { name: 'Toko Melati', type: 'Bongkar', time: 'Target 09:30', status: 'BERIKUTNYA' },
-  ],
-  'TRP-2402': [
-    { name: 'Pool Utama', type: 'Titik awal', time: '07:02 WIB', status: 'SELESAI' },
-    { name: 'Gudang A', type: 'Pemeriksaan Tenko', time: '08:52 WIB', status: 'DITAHAN' },
-    { name: 'Pelabuhan', type: 'Tujuan', time: 'Target 11:15', status: 'BERIKUTNYA' },
-  ],
-  'TRP-2403': [
-    { name: 'Pabrik Cikarang', type: 'Titik awal', time: '07:18 WIB', status: 'SELESAI' },
-    { name: 'Rest Area KM 39', type: 'Transit', time: '08:24 WIB', status: 'SELESAI' },
-    { name: 'Toko B', type: 'Tujuan', time: 'Target 10:05', status: 'BERIKUTNYA' },
-  ],
+function formatLongDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`)
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+function formatShortDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`)
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function formatTenkoTime(row: DashboardTenkoRow): string {
+  if (!row.waktu) return formatShortDate(row.tanggal)
+  const d = new Date(row.waktu)
+  if (Number.isNaN(d.getTime())) return formatShortDate(row.tanggal)
+  const parts = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta',
+  }).formatToParts(d)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  return `${get('day')} ${get('month')} · ${get('hour')}:${get('minute')} WIB`
+}
+
+/** Status tampil dashboard: trip berangkat terlambat (>15 mnt) ditandai TERLAMBAT kecuali sudah selesai. */
+function tripActivityStatus(row: JournalTripRow): string {
+  return (row.dev_outpool ?? -1) > 15 && row.status !== 'SELESAI' ? 'TERLAMBAT' : row.status
+}
+
+function lastCheckpointTime(row: JournalTripRow): string {
+  const last = row.actual_unloading ?? row.actual_out_pdc ?? row.actual_in_pdc ?? row.actual_outpool ?? row.plan_dccp
+  return last ? fmtClock(last) : formatShortDate(row.tanggal)
+}
+
+function buildTripCheckpoints(row: JournalTripRow) {
+  const steps = [
+    { name: 'Plan DCCP', type: 'Rencana berangkat dari pool', time: fmtClock(row.plan_dccp), done: Boolean(row.actual_outpool) },
+    { name: 'Outpool', type: 'Berangkat dari pool', time: fmtClock(row.actual_outpool), done: Boolean(row.actual_outpool) },
+    {
+      name: `In PDC · ${row.pdc_muat || '—'}`,
+      type: 'Tiba untuk muat',
+      time: fmtClock(row.actual_in_pdc),
+      done: Boolean(row.actual_in_pdc),
+    },
+    {
+      name: `Out PDC · ${row.pdc_muat || '—'}`,
+      type:
+        row.loading_minutes !== null && row.loading_minutes !== undefined
+          ? `Selesai loading · dwell ${row.loading_minutes.toLocaleString('id-ID')} mnt`
+          : 'Selesai loading',
+      time: fmtClock(row.actual_out_pdc),
+      done: Boolean(row.actual_out_pdc),
+    },
+    {
+      name: `Unloading · ${row.pdc_bongkar || '—'}`,
+      type: row.actual_unloading ? 'Aktual bongkar di tujuan' : 'Target bongkar di tujuan',
+      time: row.actual_unloading ? fmtClock(row.actual_unloading) : row.plan_unloading ? `Target ${fmtClock(row.plan_unloading)}` : '—',
+      done: Boolean(row.actual_unloading),
+    },
+  ]
+  const firstPending = steps.findIndex((s) => !s.done)
+  return steps.map((s, i) => ({ ...s, status: s.done ? 'SELESAI' : i === firstPending ? 'BERIKUTNYA' : '' }))
 }
 
 function StatusBadge({ status }: { status: string }) {
   const normalized = status.toUpperCase()
-  const variant = /DITAHAN|TERLAMBAT|ABNORMAL/.test(normalized)
+  const variant = /DITAHAN|TERLAMBAT|ABNORMAL|KRITIS|BLOCKED|RESTRICTED/.test(normalized)
     ? 'danger'
-    : /SELESAI|DI_TUJUAN|NORMAL|ONTIME/.test(normalized)
+    : /SELESAI|DI_TUJUAN|NORMAL|ONTIME|READY/.test(normalized)
       ? 'success'
-      : /PERLU|PERINGATAN|PERHATIAN/.test(normalized)
+      : /PERLU|PERINGATAN|PERHATIAN|PENDING/.test(normalized)
         ? 'warning'
         : 'info'
 
@@ -197,7 +231,7 @@ function App() {
 
   const needsLogin = !!supabase && authChecked && !sessionUser && !demoBypass
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false)
-  const [selectedTripId, setSelectedTripId] = React.useState(trips[0].id)
+  const [selectedTripId, setSelectedTripId] = React.useState<string | null>(null)
   const [leadtimeRange, setLeadtimeRange] = React.useState<LeadtimeRange>('Minggu')
   const [activityTab, setActivityTab] = React.useState<ActivityTab>('Trip')
   const [searchTerm, setSearchTerm] = React.useState('')
@@ -298,14 +332,87 @@ function App() {
       const ev = point.ontime_count + point.advance_count + point.delay_count
       cells.set(`${weekdayIdx}-${weekIdx}`, ev > 0 ? Math.round(((point.ontime_count + point.advance_count) / ev) * 100) : null)
     }
-    return { ontimePct, tripsTotal, best, weekCount, cells }
+    return { ontimePct, tripsTotal, evaluated, best, weekCount, cells }
   }, [ltDashPoints, dashStartIso, leadtimeRange]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectedTrip = trips.find((trip) => trip.id === selectedTripId) ?? trips[0]
-  const selectedVehicle = fallbackArmada.find((vehicle) => vehicle.plate === selectedTrip.plate) ?? fallbackArmada[0]
-  const checkpoints = tripCheckpoints[selectedTrip.id] ?? []
-  const driverInitials = selectedVehicle.driver.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()
-  const visibleRows = activityRows[activityTab].filter((row) => {
+  const { summary: dashSummary, loading: dashSummaryLoading } = useDashboardSummary()
+  const { rows: dashTrips, live: dashTripsLive, loading: dashTripsLoading } = useDashboardTrips(30)
+  const { rows: ecoActivities, live: ecoActLive, loading: ecoActLoading } = useDashboardEcoActivities(30)
+  const { rows: tenkoActivities, live: tenkoActLive, loading: tenkoActLoading } = useDashboardTenko(30)
+
+  // Periode leadtime sebelumnya (panjang sama) untuk delta metrik atas
+  const prevDashRange = React.useMemo(() => {
+    const days = dashRangeDays[leadtimeRange]
+    const toIso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const end = new Date(`${dashStartIso}T00:00:00`)
+    end.setDate(end.getDate() - 1)
+    const start = new Date(end)
+    start.setDate(start.getDate() - (days - 1))
+    return { start: toIso(start), end: toIso(end) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dashStartIso, leadtimeRange])
+  const { points: ltPrevPoints } = useLeadtimeDailyTrend(prevDashRange)
+  const ltPrevStats = React.useMemo(() => {
+    let good = 0
+    let evaluated = 0
+    for (const point of ltPrevPoints) {
+      good += point.ontime_count + point.advance_count
+      evaluated += point.ontime_count + point.advance_count + point.delay_count
+    }
+    return { pct: evaluated > 0 ? Math.round((good / evaluated) * 1000) / 10 : 0, evaluated }
+  }, [ltPrevPoints])
+  const ltDelta = ltDashStats.evaluated > 0 && ltPrevStats.evaluated > 0 ? ltDashStats.ontimePct - ltPrevStats.pct : null
+  const ltDeltaText = ltDashLoading
+    ? 'Memuat…'
+    : ltDelta !== null
+      ? `${ltDelta >= 0 ? '+' : '−'}${Math.abs(ltDelta).toLocaleString('id-ID', { maximumFractionDigits: 1 })}% dari periode sebelumnya`
+      : `${ltDashStats.tripsTotal.toLocaleString('id-ID')} trip dievaluasi`
+
+  const selectedTrip =
+    dashTrips.find((trip) => trip.id === selectedTripId) ??
+    dashTrips.find((trip) => trip.status !== 'SELESAI') ??
+    dashTrips[0] ??
+    null
+  const checkpoints = selectedTrip ? buildTripCheckpoints(selectedTrip) : []
+
+  const tripActivityRows: ActivityRow[] = dashTrips.map((row) => ({
+    id: row.id,
+    displayId: `${formatShortDate(row.tanggal)} · ${row.ritase || '—'}`,
+    subject: row.pdc_bongkar || 'Trip',
+    detail: `${row.pdc_muat || '—'} — ${row.pdc_bongkar || '—'}`,
+    plate: row.nopol,
+    driver: row.driver || '—',
+    time: lastCheckpointTime(row),
+    status: tripActivityStatus(row),
+  }))
+  const ecoActivityRows: ActivityRow[] = ecoActivities.map((v) => ({
+    id: v.id,
+    subject: v.typeLabel,
+    detail: [v.location, v.detail].filter(Boolean).join(' · '),
+    plate: v.plate,
+    driver: v.driver,
+    time: v.time,
+    status: v.severity,
+  }))
+  const tenkoActivityRows: ActivityRow[] = tenkoActivities.map((row) => ({
+    id: row.id,
+    displayId: `TNK-${row.id.replaceAll('-', '').slice(0, 8).toUpperCase()}`,
+    subject: 'Pemeriksaan Tenko',
+    detail: row.fail_reason || row.rute || [row.shift, row.area].filter(Boolean).join(' · '),
+    plate: row.nopol,
+    driver: row.driver || '—',
+    time: formatTenkoTime(row),
+    status: row.status || 'PENDING',
+  }))
+  const allActivityRows: Record<ActivityTab, ActivityRow[]> = {
+    Trip: tripActivityRows,
+    'Eco Driving': ecoActivityRows,
+    Tenko: tenkoActivityRows,
+  }
+  const activityLoading = activityTab === 'Trip' ? dashTripsLoading : activityTab === 'Eco Driving' ? ecoActLoading : tenkoActLoading
+  const activityLive = activityTab === 'Trip' ? dashTripsLive : activityTab === 'Eco Driving' ? ecoActLive : tenkoActLive
+  const visibleRows = allActivityRows[activityTab].filter((row) => {
     const matchesSearch = `${row.id} ${row.subject} ${row.detail} ${row.plate} ${row.driver}`.toLowerCase().includes(searchTerm.toLowerCase())
     return matchesSearch && (statusFilter === 'Semua status' || row.status === statusFilter)
   })
@@ -325,7 +432,7 @@ function App() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `fleetora-${activityTab.toLowerCase().replaceAll(' ', '-')}-demo.csv`
+    link.download = `fleetora-${activityTab.toLowerCase().replaceAll(' ', '-')}${activityLive ? '' : '-demo'}.csv`
     link.click()
     URL.revokeObjectURL(url)
     notify('Ekspor CSV selesai', `${visibleRows.length} baris aktivitas ${activityTab} berhasil diunduh.`, 'success')
@@ -548,9 +655,31 @@ function App() {
                   </div>
                   <div className="fleetora-summary-metrics" aria-label="Ringkasan operasional">
                     {[
-                      { label: 'Total Armada', value: '38', change: '+4 dari kemarin', positive: true, Icon: Truck },
-                      { label: 'Trip Aktif', value: '12', change: '7 perlu perhatian', positive: false, Icon: MapPin },
-                      { label: 'Leadtime Ontime', value: '86%', change: '+3,2%', positive: true, Icon: CircleGauge },
+                      {
+                        label: 'Total Armada',
+                        value: dashSummaryLoading ? '…' : dashSummary.total_armada.toLocaleString('id-ID'),
+                        change: dashSummaryLoading ? 'Memuat…' : `${dashSummary.armada_beroperasi.toLocaleString('id-ID')} beroperasi · ${formatShortDate(dashSummary.ref_date)}`,
+                        positive: true,
+                        Icon: Truck,
+                      },
+                      {
+                        label: 'Trip Aktif',
+                        value: dashSummaryLoading ? '…' : dashSummary.trip_aktif.toLocaleString('id-ID'),
+                        change: dashSummaryLoading
+                          ? 'Memuat…'
+                          : dashSummary.trip_late > 0
+                            ? `${dashSummary.trip_late.toLocaleString('id-ID')} terlambat berangkat`
+                            : `${dashSummary.trip_selesai.toLocaleString('id-ID')} selesai · ${dashSummary.trip_menunggu.toLocaleString('id-ID')} menunggu`,
+                        positive: dashSummary.trip_late === 0,
+                        Icon: MapPin,
+                      },
+                      {
+                        label: 'Leadtime Ontime',
+                        value: ltDashLoading ? '…' : `${Number(ltDashStats.ontimePct.toFixed(1)).toLocaleString('id-ID')}%`,
+                        change: ltDeltaText,
+                        positive: ltDelta === null || ltDelta >= 0,
+                        Icon: CircleGauge,
+                      },
                     ].map(({ label, value, change, positive, Icon }, i) => (
                       <motion.article
                         className="fleetora-summary-metric"
@@ -577,15 +706,15 @@ function App() {
 
                 <Reveal index={2}>
                 <section className="fleetora-command-bar" aria-label="Filter dan tindakan">
-                  <div className="fleetora-date-button" role="group" aria-label="Periode 09 Desember 2026">
+                  <div className="fleetora-date-button" role="group" aria-label={`Periode operasional ${formatLongDate(dashSummary.ref_date)}`}>
                     <span className="fleetora-command-icon"><CalendarDays size={16} /></span>
                     <span className="fleetora-command-meta">
                       <b>Operasional Armada</b>
-                      <small>Rabu, 09 Desember 2026 · WIB</small>
+                      <small>{dashSummaryLoading ? 'Memuat tanggal operasional…' : `${formatLongDate(dashSummary.ref_date)} · WIB`}</small>
                     </span>
                   </div>
-                  <button className="fleetora-alert-button" onClick={() => navigate('Ringkasan Trip')}>
-                    <CircleAlert size={15} /><span>7 trip perlu perhatian</span>
+                  <button className="fleetora-alert-button" onClick={() => navigate('Planning Operasional')}>
+                    <CircleAlert size={15} /><span>{dashSummaryLoading ? 'Memuat status keterlambatan…' : dashSummary.trip_late > 0 ? `${dashSummary.trip_late.toLocaleString('id-ID')} trip terlambat berangkat` : 'Tidak ada keterlambatan berangkat'}</span>
                   </button>
                   <div className="fleetora-command-actions">
                     <Button variant="secondary" size="icon" aria-label={filtersVisible ? 'Sembunyikan filter' : 'Tampilkan filter'} onClick={() => setFiltersVisible(!filtersVisible)}>
@@ -661,6 +790,14 @@ function App() {
                       <h2>Riwayat perjalanan</h2>
                       <button className="fleetora-panel-more" aria-label="Buka detail trip" onClick={() => navigate('Journal Trip')}><ArrowUpRight size={15} /></button>
                     </div>
+                    {dashTripsLoading && !selectedTrip ? (
+                      <div className="fleetora-skeleton" style={{ height: 190 }} role="status" aria-label="Memuat riwayat perjalanan" />
+                    ) : !selectedTrip ? (
+                      <div className="fleetora-violations-empty">
+                        <b>Belum ada trip terbaru.</b>
+                        <small>Data trip operasional akan tampil di sini.</small>
+                      </div>
+                    ) : (
                     <motion.div
                       key={selectedTrip.id}
                       initial={prefersReducedMotion ? false : { opacity: 0 }}
@@ -668,8 +805,8 @@ function App() {
                       transition={prefersReducedMotion ? { duration: .01 } : { duration: .18, ease: [0.16, 1, 0.3, 1] }}
                     >
                       <div className="fleetora-selected-trip">
-                        <span><small>ID Trip</small><b>{selectedTrip.id}</b></span>
-                        <StatusBadge status={selectedTrip.status} />
+                        <span><small>Armada · {selectedTrip.ritase || 'Trip'}</small><b title={selectedTrip.id}>{selectedTrip.nopol || '—'}</b></span>
+                        <StatusBadge status={tripActivityStatus(selectedTrip)} />
                       </div>
                       <div className="fleetora-checkpoint-list">
                         {checkpoints.map((checkpoint, index) => (
@@ -684,15 +821,19 @@ function App() {
                       <div className="fleetora-trip-meta">
                         <div className="fleetora-trip-meta-row">
                           <span className="fleetora-trip-meta-icon"><ArrowRightLeft size={14} /></span>
-                          <span><small>Rute</small><b>{selectedTrip.route}</b></span>
+                          <span><small>Rute</small><b>{`${selectedTrip.pdc_muat || '—'} — ${selectedTrip.pdc_bongkar || '—'}`}</b></span>
                         </div>
                         <button className="fleetora-trip-meta-row is-clickable" onClick={() => navigate('Journal Trip')}>
                           <span className="fleetora-trip-meta-icon"><Clock size={14} /></span>
-                          <span><small>Estimasi tiba (ETA)</small><b>{selectedTrip.eta}</b></span>
+                          <span>
+                            <small>Unloading · {selectedTrip.pdc_bongkar || 'tujuan'}</small>
+                            <b>{selectedTrip.actual_unloading ? `${fmtClock(selectedTrip.actual_unloading)} (aktual)` : selectedTrip.plan_unloading ? `Target ${fmtClock(selectedTrip.plan_unloading)}` : '—'}</b>
+                          </span>
                           <ArrowUpRight size={14} className="fleetora-trip-meta-arrow" />
                         </button>
                       </div>
                     </motion.div>
+                    )}
                   </motion.article>
 
                   <div className="fleetora-right-stack">
@@ -704,8 +845,8 @@ function App() {
                     >
                       <div className="fleetora-map fleetora-map-compact">
                         <React.Suspense fallback={<div className="fleet-map-loading" role="status">Memuat OpenStreetMap…</div>}>
-                          <FleetMap vehicles={fallbackArmada} selectedPlate={selectedVehicle.plate} onSelect={(plate) => {
-                            const trip = trips.find((item) => item.plate === plate)
+                          <FleetMap vehicles={fallbackArmada} selectedPlate={selectedTrip?.nopol ?? fallbackArmada[0].plate} onSelect={(plate) => {
+                            const trip = dashTrips.find((item) => item.nopol === plate)
                             if (trip) setSelectedTripId(trip.id)
                           }} />
                         </React.Suspense>
@@ -722,11 +863,11 @@ function App() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : 0.36, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      <span className="fleetora-courier-avatar">{driverInitials}</span>
+                      <DriverAvatar url={selectedTrip?.driver_avatar} name={selectedTrip?.driver || selectedTrip?.nopol || '—'} size={42} />
                       <span className="fleetora-courier-copy">
-                        <small>Driver · {selectedVehicle.plate}</small>
-                        <b>{selectedVehicle.driver}</b>
-                        <em>{selectedVehicle.location} · {selectedVehicle.speed} km/jam</em>
+                        <small>Driver · {selectedTrip?.nopol || '—'}</small>
+                        <b>{selectedTrip?.driver || '—'}</b>
+                        <em>{selectedTrip ? [selectedTrip.area, selectedTrip.shift, selectedTrip.ritase].filter(Boolean).join(' · ') || selectedTrip.status.replaceAll('_', ' ') : 'Memuat…'}</em>
                       </span>
                       <div className="fleetora-courier-actions">
                         <button className="fleetora-panel-more" aria-label="Buka Journal Trip" onClick={() => navigate('Journal Trip')}><Route size={14} /></button>
@@ -763,14 +904,14 @@ function App() {
                           onChange={setStatusFilter}
                           options={[
                             'Semua status',
-                            ...[...new Set(activityRows[activityTab].map((row) => row.status))].map((status) => ({
+                            ...[...new Set(allActivityRows[activityTab].map((row) => row.status))].map((status) => ({
                               value: status,
                               label: status.replaceAll('_', ' '),
                             })),
                           ]}
                         />
                       )}
-                      <span className="fleetora-activity-count">1–{visibleRows.length} dari {visibleRows.length}</span>
+                      <span className="fleetora-activity-count">{activityLoading ? 'Memuat…' : activityLive ? `${visibleRows.length} aktivitas terbaru` : `1–${visibleRows.length} dari ${visibleRows.length}`}</span>
                       <button className="fleetora-panel-more" aria-label="Buka semua aktivitas" onClick={() => navigate(activityTab === 'Trip' ? 'Ringkasan Trip' : activityTab === 'Eco Driving' ? 'Eco Driving' : 'Riwayat Tenko')}><ArrowUpRight size={14} /></button>
                     </div>
                   </div>
@@ -778,12 +919,15 @@ function App() {
                     <table className="fleetora-table">
                       <thead><tr><th>Aktivitas</th><th>Rute / rincian</th><th>Armada</th><th>Driver</th><th>Waktu</th><th>Status</th><th><span className="sr-only">Detail</span></th></tr></thead>
                       <tbody>
+                        {activityLoading && visibleRows.length === 0 && (
+                          <tr><td colSpan={7}><div className="fleetora-skeleton" style={{ height: 120 }} role="status" aria-label="Memuat aktivitas terbaru" /></td></tr>
+                        )}
                         {visibleRows.map((row) => (
                           <tr key={row.id} className={row.id === selectedTripId ? 'is-selected' : undefined} onClick={() => {
-                            const trip = trips.find((item) => item.id === row.id)
+                            const trip = dashTrips.find((item) => item.id === row.id)
                             if (trip) setSelectedTripId(trip.id)
                           }}>
-                            <td><b>{row.subject}</b><small>{row.id}</small></td>
+                            <td><b>{row.subject}</b><small>{row.displayId ?? row.id}</small></td>
                             <td>{row.detail}</td>
                             <td>{row.plate}</td>
                             <td>{row.driver}</td>
@@ -795,7 +939,7 @@ function App() {
                             }}><ArrowUpRight size={15} /></button></td>
                           </tr>
                         ))}
-                        {visibleRows.length === 0 && <tr><td className="fleetora-empty-state" colSpan={7}>Tidak ada aktivitas yang cocok dengan pencarian ini.</td></tr>}
+                        {visibleRows.length === 0 && !activityLoading && <tr><td className="fleetora-empty-state" colSpan={7}>Tidak ada aktivitas yang cocok dengan pencarian ini.</td></tr>}
                       </tbody>
                     </table>
                   </div>

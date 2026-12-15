@@ -15,6 +15,9 @@ import {
   LT_AREAS_DEMO,
   leadtimeTripsDemo,
   computeLtFleetPlanningDemo,
+  dashboardSummaryDemo,
+  dashboardTenkoDemo,
+  dashboardTripsDemo,
   groupJournalVehiclesDemo,
   planningHourlyDemo,
   planningKpiDemo,
@@ -31,6 +34,8 @@ import {
   type EcoSeverity,
   type EcoTrendPoint,
   type EcoViolation,
+  type DashboardSummary,
+  type DashboardTenkoRow,
   type JournalTripRow,
   type LeadtimeDailyPoint,
   type LeadtimePoint,
@@ -74,6 +79,7 @@ function formatShortDateLabel(iso: string): string {
 }
 
 function formatViolationTime(isoDate: string, waktu: string): string {
+  if (!isoDate) return waktu ? `${waktu.slice(0, 5)} WIB` : '—'
   const p = dateParts(isoDate)
   return `${String(p.day).padStart(2, '0')} ${MONTH_ABBR_ID[p.month - 1]} · ${waktu.slice(0, 5)} WIB`
 }
@@ -1446,4 +1452,157 @@ export function useJournalOptions(): JournalOptions {
     }
   }, [])
   return options
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard utama (metrik atas, panel riwayat, tabel aktivitas)       */
+/* ------------------------------------------------------------------ */
+
+/** Ringkasan dashboard dari RPC; demo hanya bila Supabase belum terhubung/gagal. */
+export function useDashboardSummary(): { summary: DashboardSummary; live: boolean; loading: boolean } {
+  const demo = React.useMemo(() => dashboardSummaryDemo(), [])
+  const [summary, setSummary] = React.useState<DashboardSummary>(demo)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setSummary(demo)
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase.rpc('fleetora_dashboard_summary', {}).then(({ data, error }) => {
+      if (cancelled) return
+      setLoading(false)
+      const row = Array.isArray(data) ? (data[0] as DashboardSummary | undefined) : undefined
+      if (error || !row) {
+        setSummary(demo)
+        setLive(false)
+        return
+      }
+      setSummary(row)
+      setLive(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [demo])
+
+  return { summary, live, loading }
+}
+
+/** Trip terbaru untuk panel Riwayat & tabel Aktivitas (tab Trip). */
+export function useDashboardTrips(limit = 30): { rows: JournalTripRow[]; live: boolean; loading: boolean } {
+  const demo = React.useCallback(() => dashboardTripsDemo().slice(0, limit), [limit])
+  const [rows, setRows] = React.useState<JournalTripRow[]>(() => (supabase ? [] : demo()))
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setRows(demo())
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase.rpc('fleetora_dashboard_trips', { p_limit: limit }).then(({ data, error }) => {
+      if (cancelled) return
+      setLoading(false)
+      if (error) {
+        setRows(demo())
+        setLive(false)
+        return
+      }
+      setRows((data ?? []) as JournalTripRow[])
+      setLive(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [demo, limit])
+
+  return { rows, live, loading }
+}
+
+/** Pelanggaran eco terbaru untuk tabel Aktivitas (tab Eco Driving). */
+export function useDashboardEcoActivities(limit = 30): { rows: EcoViolation[]; live: boolean; loading: boolean } {
+  const demo = React.useCallback(() => ecoViolationsData.slice(0, limit), [limit])
+  const [rows, setRows] = React.useState<EcoViolation[]>(() => (supabase ? [] : demo()))
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setRows(demo())
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .from('fleetora_eco_parsed')
+      .select(PARSED_COLUMNS)
+      .not('d', 'is', null)
+      .order('d', { ascending: false })
+      .order('waktu', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(limit)
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error) {
+          setRows(demo())
+          setLive(false)
+          return
+        }
+        setRows(((data ?? []) as EcoParsedRow[]).map(mapEcoRow))
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [demo, limit])
+
+  return { rows, live, loading }
+}
+
+/** Tenko checks terbaru untuk tabel Aktivitas (tab Tenko). */
+export function useDashboardTenko(limit = 30): { rows: DashboardTenkoRow[]; live: boolean; loading: boolean } {
+  const demo = React.useCallback(() => dashboardTenkoDemo.slice(0, limit), [limit])
+  const [rows, setRows] = React.useState<DashboardTenkoRow[]>(() => (supabase ? [] : demo()))
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setRows(demo())
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase.rpc('fleetora_dashboard_tenko', { p_limit: limit }).then(({ data, error }) => {
+      if (cancelled) return
+      setLoading(false)
+      if (error) {
+        setRows(demo())
+        setLive(false)
+        return
+      }
+      setRows((data ?? []) as DashboardTenkoRow[])
+      setLive(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [demo, limit])
+
+  return { rows, live, loading }
 }
