@@ -28,7 +28,7 @@ type Filter = 'semua' | 'KRITIS' | 'PERINGATAN' | 'RINGAN'
 export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
   const prefersReducedMotion = useReducedMotion()
   const [filter, setFilter] = React.useState<Filter>('semua')
-  const { rows, live, total30d } = useEcoViolations(filter)
+  const { rows, live, total30d, loading } = useEcoViolations(filter)
   const kritis = ecoViolationsData.filter((v) => v.severity === 'KRITIS').length
 
   const colorOf = (key: EcoCategoryKey) => ecoBreakdownData.find((c) => c.key === key)?.colorVar ?? 'var(--accent)'
@@ -71,7 +71,16 @@ export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
         </div>
 
         <ul className="fleetora-violations-list" aria-label="Daftar pelanggaran eco driving terbaru">
-          {rows.map((v, i) => {
+          {loading ? (
+            <>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <li key={i} style={{ padding: '12px 14px' }} aria-hidden="true">
+                  <div className="fleetora-skeleton fleetora-skeleton-line" style={{ width: `${82 - i * 14}%` }} />
+                  <div className="fleetora-skeleton fleetora-skeleton-line is-short" style={{ marginTop: 8 }} />
+                </li>
+              ))}
+            </>
+          ) : rows.map((v, i) => {
             const Icon = CATEGORY_ICONS[v.category]
             return (
               <motion.li
@@ -108,7 +117,7 @@ export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
               </motion.li>
             )
           })}
-          {rows.length === 0 && (
+          {!loading && rows.length === 0 && (
             <li className="fleetora-violations-empty">
               <Leaf size={18} aria-hidden="true" />
               <b>Tidak ada pelanggaran {filter.toLowerCase()} pada daftar demo ini.</b>

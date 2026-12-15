@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
+import { DatePicker } from '@/components/ui/date-picker'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AlertLogTone } from '@/components/ui/alert-log'
@@ -334,7 +335,7 @@ function TopDriversCard({
   activeCategory: CategoryFilter
 }) {
   const [mode, setMode] = React.useState<DriverRankMode>('violators')
-  const { drivers, live } = useEcoTopDrivers(mode, { ...range, category: activeCategory })
+  const { drivers, live, loading } = useEcoTopDrivers(mode, { ...range, category: activeCategory })
   const max = Math.max(1, ...drivers.map((d) => d.violations))
 
   return (
@@ -359,6 +360,17 @@ function TopDriversCard({
       </CardHeader>
       <CardContent className="px-2 pb-3">
         <ul className="fleetora-eco-rank-list" aria-label="Ranking driver eco driving">
+          {loading ? (
+            <>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <li key={i} style={{ padding: '12px 16px' }} aria-hidden="true">
+                  <div className="fleetora-skeleton fleetora-skeleton-line" style={{ width: `${88 - i * 9}%` }} />
+                  <div className="fleetora-skeleton fleetora-skeleton-line is-short" style={{ marginTop: 8 }} />
+                </li>
+              ))}
+            </>
+          ) : (
+            <>
           {drivers.map((driver, i) => (
             <li key={`${driver.driver}-${i}`}>
               <div className="fleetora-eco-rank-row">
@@ -396,6 +408,8 @@ function TopDriversCard({
               <b>Belum ada data ranking.</b>
               <small>Coba mode atau periode lain.</small>
             </li>
+          )}
+            </>
           )}
         </ul>
       </CardContent>
@@ -588,8 +602,8 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
     return { rangeLabel: label, effectiveRange: { start, end, customer, area } }
   }, [preset, customStart, customEnd, customer, area])
 
-  const { points, live: trendLive, settled: trendSettled } = useEcoTrend(effectiveRange)
-  const { points: mapPoints } = useEcoMapPoints({ ...effectiveRange, category: activeCategory })
+  const { points, live: trendLive, settled: trendSettled, loading: trendLoading } = useEcoTrend(effectiveRange)
+  const { points: mapPoints, loading: mapLoading } = useEcoMapPoints({ ...effectiveRange, category: activeCategory })
   const showOfflineBanner = trendSettled && !trendLive
   const hasActiveFilters = activeCategory !== 'semua' || customer !== 'semua' || area !== 'semua' || preset !== '30'
   const resetFilters = React.useCallback(() => {
@@ -668,23 +682,9 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
         </Tabs>
         {preset === 'custom' && (
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              className="fleetora-eco-date-input"
-              value={customStart}
-              max={customEnd}
-              onChange={(event) => setCustomStart(event.target.value)}
-              aria-label="Tanggal mulai"
-            />
+            <DatePicker value={customStart} onChange={setCustomStart} ariaLabel="Tanggal mulai" />
             <span className="fleetora-soft text-[11px]">s/d</span>
-            <input
-              type="date"
-              className="fleetora-eco-date-input"
-              value={customEnd}
-              min={customStart}
-              onChange={(event) => setCustomEnd(event.target.value)}
-              aria-label="Tanggal akhir"
-            />
+            <DatePicker value={customEnd} onChange={setCustomEnd} ariaLabel="Tanggal akhir" />
           </div>
         )}
         <SelectMenu
@@ -737,7 +737,18 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: prefersReducedMotion ? 0.01 : 0.3 }}
       >
-        {scoreCards.map((card) => {
+        {trendLoading ? (
+          <>
+            {Array.from({ length: 5 }).map((_, i) => (
+              <article className="fleetora-kpi-box fleetora-eco-score-card" key={i} aria-hidden="true">
+                <div className="fleetora-skeleton" style={{ width: 38, height: 38, borderRadius: 12 }} />
+                <div className="fleetora-skeleton fleetora-skeleton-line is-short" style={{ marginTop: 16 }} />
+                <div className="fleetora-skeleton fleetora-skeleton-line is-value" style={{ marginTop: 10 }} />
+                <div className="fleetora-skeleton fleetora-skeleton-line" style={{ width: '72%', marginTop: 10 }} />
+              </article>
+            ))}
+          </>
+        ) : scoreCards.map((card) => {
           const Icon = card.icon
           return (
             <article
@@ -790,7 +801,11 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
               <span style={{ opacity: activeCategory === 'semua' || activeCategory === 'akselerasi' ? 1 : 0.35 }}><i style={{ background: CATEGORY_COLOR.akselerasi }} /> Akselerasi berlebih</span>
               <span style={{ opacity: activeCategory === 'semua' || activeCategory === 'tikungan' ? 1 : 0.35 }}><i style={{ background: CATEGORY_COLOR.tikungan }} /> Tikungan tajam</span>
             </div>
-            <TrendBarChart points={points} activeCategory={activeCategory} onToggleCategory={toggleCategory} />
+            {trendLoading ? (
+              <div className="fleetora-skeleton fleetora-eco-chart-skeleton" aria-hidden="true" />
+            ) : (
+              <TrendBarChart points={points} activeCategory={activeCategory} onToggleCategory={toggleCategory} />
+            )}
           </CardContent>
         </Card>
 
@@ -805,7 +820,16 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
             </CardDescription>
           </CardHeader>
           <CardContent className="px-5 pb-4">
-            <DonutChart categories={categories} total={total} activeCategory={activeCategory} onToggleCategory={toggleCategory} />
+            {trendLoading ? (
+              <div aria-hidden="true">
+                <div className="fleetora-skeleton fleetora-donut-skeleton" />
+                <div className="fleetora-skeleton fleetora-skeleton-line" style={{ margin: '0 8px 10px' }} />
+                <div className="fleetora-skeleton fleetora-skeleton-line is-short" style={{ margin: '0 8px 10px' }} />
+                <div className="fleetora-skeleton fleetora-skeleton-line" style={{ width: '64%', margin: '0 8px' }} />
+              </div>
+            ) : (
+              <DonutChart categories={categories} total={total} activeCategory={activeCategory} onToggleCategory={toggleCategory} />
+            )}
           </CardContent>
         </Card>
       </div>
@@ -830,7 +854,11 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
           </CardHeader>
           <div className="fleetora-eco-map-wrap">
             <React.Suspense fallback={<div className="fleet-map-loading" role="status">Memuat peta distribusi…</div>}>
-              <EcoMap points={mapPoints} />
+              {mapLoading ? (
+                <div className="fleet-map-loading" role="status">Memuat titik pelanggaran…</div>
+              ) : (
+                <EcoMap points={mapPoints} />
+              )}
             </React.Suspense>
           </div>
         </Card>

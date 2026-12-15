@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { AnimateUIProvider } from '@animate-ui/react/provider'
 import {
-  Activity, ArrowDownRight, ArrowRightLeft, ArrowUpRight, Bell, CalendarDays,
+  Activity, ArrowDownRight, ArrowRightLeft, ArrowUpRight, Bell, CalendarClock, CalendarDays,
   ChartNoAxesCombined, Check, ChevronDown, CircleAlert, CircleGauge, ClipboardCheck,
   Clock, Download, LayoutDashboard, Leaf, MapPin, Maximize2, Menu, Moon, Route,
   Search, Settings, SlidersHorizontal, Sun, TableProperties, Truck, UserRound, Users, X,
@@ -40,7 +40,7 @@ const trips = [
 
 const navGroups = [
   { label: 'Ringkasan', items: [['Dashboard', LayoutDashboard]] },
-  { label: 'Monitoring', items: [['Liveview', MapPin], ['Riwayat Perjalanan', Route], ['Journal Trip', Activity], ['Ringkasan Trip', TableProperties]] },
+  { label: 'Monitoring', items: [['Liveview', MapPin], ['Planning Operasional', CalendarClock], ['Riwayat Perjalanan', Route], ['Journal Trip', Activity], ['Ringkasan Trip', TableProperties]] },
   { label: 'Performa', items: [['Leadtime', CircleGauge], ['Eco Driving', Leaf], ['Emisi CO₂', ChartNoAxesCombined]] },
   { label: 'Tenko', items: [['Dashboard Tenko', ClipboardCheck], ['Input Tenko', ClipboardCheck], ['Riwayat Tenko', TableProperties]] },
   { label: 'Master Data', items: [['Armada', Truck], ['Driver', UserRound]] },

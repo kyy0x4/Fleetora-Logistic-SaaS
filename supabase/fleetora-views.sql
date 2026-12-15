@@ -322,3 +322,370 @@ GRANT EXECUTE ON FUNCTION public.fleetora_eco_trend(date, date, int, text, text)
 GRANT EXECUTE ON FUNCTION public.fleetora_leadtime_trend(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_eco_top_drivers(text, date, date, int, text, text, text, int) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_eco_map_points(date, date, int, text, text, text, int) TO anon, authenticated;
+
+-- ===========================================================================
+-- Planning Operasional (mulai di sini)
+-- Sumber: public.trips (tanggal, no_polisi, driver_id, ritase_no, pdc_bongkar,
+-- plan_dccp, actual_outpool, shift, area). On-time departure = actual_outpool
+-- tidak lebih dari 15 menit setelah plan_dccp (datang awal dihitung ontime).
+-- ===========================================================================
+
+CREATE OR REPLACE VIEW public.fleetora_planning_armada AS
+SELECT id, nopol,
+  coalesce(nullif(no_lambung_baru, ''), coalesce(no_lambung_lama, '')) AS lambung,
+  coalesce(model, '') AS model, coalesce(divisi, '') AS divisi, coalesce(pool, '') AS pool
+FROM public.armada
+WHERE coalesce(nopol, '') <> '';
+
+CREATE OR REPLACE VIEW public.fleetora_planning_drivers AS
+SELECT id, name, coalesce(area, '') AS area, coalesce(no_polisi, '') AS no_polisi
+FROM public.drivers
+WHERE coalesce(name, '') <> '';
+
+CREATE OR REPLACE VIEW public.fleetora_planning_tujuan AS
+SELECT pdc_bongkar AS value, count(*)::int AS count
+FROM public.trips
+WHERE coalesce(pdc_bongkar, '') <> ''
+GROUP BY 1;
+
+CREATE OR REPLACE VIEW public.fleetora_planning_ritase_options AS
+SELECT ritase_no AS value, count(*)::int AS count
+FROM public.trips
+WHERE coalesce(ritase_no, '') <> ''
+GROUP BY 1;
+
+GRANT SELECT ON public.fleetora_planning_armada, public.fleetora_planning_drivers,
+  public.fleetora_planning_tujuan, public.fleetora_planning_ritase_options TO anon, authenticated;
+
+-- RPC: tren ritase per hari + KPI harian
+CREATE OR REPLACE FUNCTION public.fleetora_planning_trend(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+)
+RETURNS TABLE(bucket date, total int, planned int, actual_out int, ontime_departure int,
+              late_departure int, armada_aktif int, driver_bertugas int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - (greatest(coalesce(nullif(p_days, 0), 30), 1) - 1));
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 91);
+
+  RETURN QUERY
+  WITH days AS (SELECT generate_series(v_start, v_end, INTERVAL '1 day')::date AS d)
+  SELECT days.d,
+    count(t.id)::int,
+    count(t.id) FILTER (WHERE t.plan_dccp IS NOT NULL)::int,
+    count(t.id) FILTER (WHERE t.actual_outpool IS NOT NULL)::int,
+    count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL
+      AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)::int,
+    count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL
+      AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15)::int,
+    count(DISTINCT t.no_polisi)::int,
+    count(DISTINCT t.driver_id)::int
+  FROM days
+  LEFT JOIN public.trips t ON t.tanggal = days.d
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+    AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+  GROUP BY days.d
+  ORDER BY days.d;
+END;
+$$;
+
+-- RPC: KPI ringkasan planning
+CREATE OR REPLACE FUNCTION public.fleetora_planning_kpi(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+)
+RETURNS TABLE(total_ritase int, armada_beroperasi int, driver_bertugas int,
+              ontime_pct numeric, late_count int, avg_late_minutes numeric, avg_deviation numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - (greatest(coalesce(nullif(p_days, 0), 30), 1) - 1));
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    count(*)::int,
+    count(DISTINCT t.no_polisi)::int,
+    count(DISTINCT t.driver_id)::int,
+    CASE WHEN count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL) = 0 THEN 0
+         ELSE round((count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL
+           AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)::numeric
+           / count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL)) * 100, 1)
+    END,
+    count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL
+      AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15)::int,
+    round(avg(extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60)
+      FILTER (WHERE extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15
+        AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 360)::numeric, 1),
+    round(avg(extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60)::numeric, 1)
+  FROM public.trips t
+  WHERE t.tanggal BETWEEN v_start AND v_end
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+    AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase);
+END;
+$$;
+
+-- RPC: distribusi tujuan (top)
+CREATE OR REPLACE FUNCTION public.fleetora_planning_tujuan_breakdown(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+)
+RETURNS TABLE(tujuan text, total int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - (greatest(coalesce(nullif(p_days, 0), 30), 1) - 1));
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+
+  RETURN QUERY
+  SELECT coalesce(nullif(t.pdc_bongkar, ''), '(tanpa tujuan)')::text, count(*)::int
+  FROM public.trips t
+  WHERE t.tanggal BETWEEN v_start AND v_end
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+    AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+  GROUP BY 1
+  ORDER BY 2 DESC
+  LIMIT 8;
+END;
+$$;
+
+-- RPC: distribusi ritase ke-N
+CREATE OR REPLACE FUNCTION public.fleetora_planning_ritase_stats(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+)
+RETURNS TABLE(ritase text, total int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - (greatest(coalesce(nullif(p_days, 0), 30), 1) - 1));
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+
+  RETURN QUERY
+  SELECT coalesce(nullif(t.ritase_no, ''), '(tanpa ritase)')::text, count(*)::int
+  FROM public.trips t
+  WHERE t.tanggal BETWEEN v_start AND v_end
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+    AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+  GROUP BY 1
+  ORDER BY 2 DESC;
+END;
+$$;
+
+-- RPC: distribusi jam keberangkatan aktual (00-23)
+CREATE OR REPLACE FUNCTION public.fleetora_planning_hourly(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+)
+RETURNS TABLE(jam int, total int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - (greatest(coalesce(nullif(p_days, 0), 30), 1) - 1));
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+
+  RETURN QUERY
+  WITH hours AS (SELECT generate_series(0, 23) AS h)
+  SELECT hours.h, count(t.id)::int
+  FROM hours
+  LEFT JOIN public.trips t ON extract(hour FROM t.actual_outpool)::int = hours.h
+    AND t.tanggal BETWEEN v_start AND v_end
+    AND t.actual_outpool IS NOT NULL
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+    AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+  GROUP BY hours.h
+  ORDER BY hours.h;
+END;
+$$;
+
+-- RPC: top armada & top driver
+CREATE OR REPLACE FUNCTION public.fleetora_planning_top_armada(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL,
+  p_limit int DEFAULT 10
+)
+RETURNS TABLE(nopol text, total int, drivers int, ontime_pct numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - (greatest(coalesce(nullif(p_days, 0), 30), 1) - 1));
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+
+  RETURN QUERY
+  SELECT t.no_polisi::text, count(*)::int, count(DISTINCT t.driver_id)::int,
+    CASE WHEN count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL) = 0 THEN 0
+         ELSE round((count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL
+           AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)::numeric
+           / count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL)) * 100, 1)
+    END
+  FROM public.trips t
+  WHERE t.tanggal BETWEEN v_start AND v_end AND coalesce(t.no_polisi, '') <> ''
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+    AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+  GROUP BY t.no_polisi
+  ORDER BY count(*) DESC, t.no_polisi ASC
+  LIMIT greatest(coalesce(p_limit, 10), 1);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fleetora_planning_top_drivers(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL,
+  p_limit int DEFAULT 10
+)
+RETURNS TABLE(driver_id uuid, driver text, total int, ontime_pct numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - (greatest(coalesce(nullif(p_days, 0), 30), 1) - 1));
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+
+  RETURN QUERY
+  SELECT t.driver_id, coalesce(d.name, '(tanpa driver)')::text, count(*)::int,
+    CASE WHEN count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL) = 0 THEN 0
+         ELSE round((count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL
+           AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)::numeric
+           / count(*) FILTER (WHERE t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL)) * 100, 1)
+    END
+  FROM public.trips t
+  LEFT JOIN public.drivers d ON d.id = t.driver_id
+  WHERE t.tanggal BETWEEN v_start AND v_end
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+    AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+  GROUP BY t.driver_id, d.name
+  ORDER BY count(*) DESC, d.name ASC
+  LIMIT greatest(coalesce(p_limit, 10), 1);
+END;
+$$;
+
+-- RPC: daftar rencana perjalanan (tabel planning) + total terfilter
+CREATE OR REPLACE FUNCTION public.fleetora_planning_trips(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL,
+  p_limit int DEFAULT 10, p_offset int DEFAULT 0
+)
+RETURNS TABLE(id text, tanggal date, nopol text, driver text, shift text, ritase text, tujuan text,
+              pdc_muat text, area text, plan_dccp time, actual_outpool time, deviasi_menit int,
+              status text, total_count bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(t.tanggal) INTO v_max FROM public.trips AS t;
+    v_start := coalesce(p_start, v_max - (greatest(coalesce(nullif(p_days, 0), 30), 1) - 1));
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    t.id::text,
+    t.tanggal,
+    coalesce(t.no_polisi, '')::text,
+    coalesce(d.name, '')::text,
+    coalesce(t.shift, '')::text,
+    coalesce(t.ritase_no, '')::text,
+    coalesce(t.pdc_bongkar, '')::text,
+    coalesce(t.pdc_muat, '')::text,
+    coalesce(t.area, '')::text,
+    t.plan_dccp,
+    t.actual_outpool,
+    CASE WHEN t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL
+         THEN round(extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60)::int END,
+    CASE
+      WHEN t.actual_outpool IS NULL THEN 'MENUNGGU'
+      WHEN t.plan_dccp IS NULL THEN 'BERANGKAT'
+      WHEN extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15 THEN 'ONTIME'
+      ELSE 'LATE'
+    END,
+    count(*) OVER()::bigint
+  FROM public.trips t
+  LEFT JOIN public.drivers d ON d.id = t.driver_id
+  WHERE t.tanggal BETWEEN v_start AND v_end
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+    AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+  ORDER BY t.tanggal DESC, t.plan_dccp ASC NULLS LAST, t.no_polisi ASC
+  LIMIT greatest(coalesce(p_limit, 10), 1)
+  OFFSET greatest(coalesce(p_offset, 0), 0);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_trend(date, date, int, text, uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_kpi(date, date, int, text, uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_tujuan_breakdown(date, date, int, text, uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_ritase_stats(date, date, int, text, uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_hourly(date, date, int, text, uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_armada(date, date, int, text, uuid, text, text, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_drivers(date, date, int, text, uuid, text, text, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_trips(date, date, int, text, uuid, text, text, int, int) TO anon, authenticated;

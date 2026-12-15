@@ -8,6 +8,14 @@ import {
   ecoTrendDemo,
   ecoViolationsData,
   leadtimeTrendData,
+  planningHourlyDemo,
+  planningKpiDemo,
+  planningRitaseDemo,
+  planningTopArmadaDemo,
+  planningTopDriversDemo,
+  planningTrendDemo,
+  planningTripsDemo,
+  planningTujuanDemo,
   type EcoCategory,
   type EcoCategoryKey,
   type EcoDriverRank,
@@ -17,6 +25,9 @@ import {
   type EcoViolation,
   type LeadtimePoint,
   type LeadtimeRangeKey,
+  type PlanningKpi,
+  type PlanningTrendPoint,
+  type PlanningTripRow,
 } from './data'
 
 export type ViolationFilter = 'semua' | EcoSeverity
@@ -123,21 +134,25 @@ function mapEcoRow(row: EcoParsedRow): EcoViolation {
 const PARSED_COLUMNS = 'id,category,severity,driver,plate,lokasi,detail,waktu,d'
 
 /** Tren leadtime dashboard dari RPC Supabase; fallback demo bila belum terhubung. */
-export function useLeadtimeTrend(range: LeadtimeRangeKey): { points: LeadtimePoint[]; live: boolean } {
+export function useLeadtimeTrend(range: LeadtimeRangeKey): { points: LeadtimePoint[]; live: boolean; loading: boolean } {
   const [points, setPoints] = React.useState<LeadtimePoint[]>(leadtimeTrendData[range])
   const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
 
   React.useEffect(() => {
     let cancelled = false
     if (!supabase) {
       setPoints(leadtimeTrendData[range])
       setLive(false)
+      setLoading(false)
       return
     }
+    setLoading(true)
     supabase
       .rpc('fleetora_leadtime_trend', { p_range: range })
       .then(({ data, error }) => {
         if (cancelled) return
+        setLoading(false)
         if (error || !data?.length) {
           setPoints(leadtimeTrendData[range])
           setLive(false)
@@ -159,7 +174,7 @@ export function useLeadtimeTrend(range: LeadtimeRangeKey): { points: LeadtimePoi
     }
   }, [range])
 
-  return { points, live }
+  return { points, live, loading }
 }
 
 interface EcoTrendRpcRow {
@@ -184,22 +199,25 @@ function mapTrendRows(rows: EcoTrendRpcRow[]): EcoTrendPoint[] {
 }
 
 /** Breakdown eco 30 hari terakhir untuk kartu dashboard; warna dari kamus frontend. */
-export function useEcoBreakdown(): { categories: EcoCategory[]; total: number; live: boolean } {
+export function useEcoBreakdown(): { categories: EcoCategory[]; total: number; live: boolean; loading: boolean } {
   const [categories, setCategories] = React.useState<EcoCategory[]>(ecoBreakdownData)
   const [total, setTotal] = React.useState(() => ecoBreakdownData.reduce((s, c) => s + c.count, 0))
   const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
 
   React.useEffect(() => {
     let cancelled = false
     if (!supabase) {
       setCategories(ecoBreakdownData)
       setLive(false)
+      setLoading(false)
       return
     }
     supabase
       .rpc('fleetora_eco_trend', { p_start: null, p_end: null, p_days: 30, p_customer: null, p_area: null })
       .then(({ data, error }) => {
         if (cancelled) return
+        setLoading(false)
         if (error || !data?.length) {
           setCategories(ecoBreakdownData)
           setLive(false)
@@ -221,23 +239,26 @@ export function useEcoBreakdown(): { categories: EcoCategory[]; total: number; l
     }
   }, [])
 
-  return { categories, total, live }
+  return { categories, total, live, loading }
 }
 
 /** Daftar pelanggaran terbaru kartu dashboard dari view ter-parse. */
-export function useEcoViolations(filter: ViolationFilter): { rows: EcoViolation[]; live: boolean; total30d: number } {
+export function useEcoViolations(filter: ViolationFilter): { rows: EcoViolation[]; live: boolean; total30d: number; loading: boolean } {
   const demoRows = filter === 'semua' ? ecoViolationsData : ecoViolationsData.filter((v) => v.severity === filter)
   const [rows, setRows] = React.useState<EcoViolation[]>(demoRows)
   const [live, setLive] = React.useState(false)
   const [total30d, setTotal30d] = React.useState(128)
+  const [loading, setLoading] = React.useState(!!supabase)
 
   React.useEffect(() => {
     let cancelled = false
     if (!supabase) {
       setRows(filter === 'semua' ? ecoViolationsData : ecoViolationsData.filter((v) => v.severity === filter))
       setLive(false)
+      setLoading(false)
       return
     }
+    setLoading(true)
     let query = supabase
       .from('fleetora_eco_parsed')
       .select(PARSED_COLUMNS)
@@ -251,6 +272,7 @@ export function useEcoViolations(filter: ViolationFilter): { rows: EcoViolation[
       supabase.rpc('fleetora_eco_trend', { p_start: null, p_end: null, p_days: 30, p_customer: null, p_area: null }),
     ]).then(([violationsResult, trendResult]) => {
       if (cancelled) return
+      setLoading(false)
       if (violationsResult.error || !violationsResult.data?.length) {
         setRows(filter === 'semua' ? ecoViolationsData : ecoViolationsData.filter((v) => v.severity === filter))
         setLive(false)
@@ -267,14 +289,15 @@ export function useEcoViolations(filter: ViolationFilter): { rows: EcoViolation[
     }
   }, [filter])
 
-  return { rows, live, total30d }
+  return { rows, live, total30d, loading }
 }
 
 /** Tren pelanggaran per hari halaman Eco Driving dari RPC; fallback pola demo. */
-export function useEcoTrend(params: EcoQueryParams & { days?: number }): { points: EcoTrendPoint[]; live: boolean; settled: boolean } {
+export function useEcoTrend(params: EcoQueryParams & { days?: number }): { points: EcoTrendPoint[]; live: boolean; settled: boolean; loading: boolean } {
   const [points, setPoints] = React.useState<EcoTrendPoint[]>(() => ecoTrendDemo(demoDaysFromRange(params)))
   const [live, setLive] = React.useState(false)
   const [settled, setSettled] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
   const key = JSON.stringify(params)
 
   React.useEffect(() => {
@@ -283,8 +306,10 @@ export function useEcoTrend(params: EcoQueryParams & { days?: number }): { point
       setPoints(ecoTrendDemo(demoDaysFromRange(params)))
       setLive(false)
       setSettled(true)
+      setLoading(false)
       return
     }
+    setLoading(true)
     supabase
       .rpc('fleetora_eco_trend', {
         p_start: params.start ?? null,
@@ -295,6 +320,7 @@ export function useEcoTrend(params: EcoQueryParams & { days?: number }): { point
       })
       .then(({ data, error }) => {
         if (cancelled) return
+        setLoading(false)
         if (error || !data?.length) {
           setPoints(ecoTrendDemo(demoDaysFromRange(params)))
           setLive(false)
@@ -317,7 +343,7 @@ export function useEcoTrend(params: EcoQueryParams & { days?: number }): { point
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
-  return { points, live, settled }
+  return { points, live, settled, loading }
 }
 
 export type DriverRankMode = 'violators' | 'safest'
@@ -326,10 +352,11 @@ export type DriverRankMode = 'violators' | 'safest'
 export function useEcoTopDrivers(
   mode: DriverRankMode,
   params: EcoQueryParams & { days?: number; category?: EcoCategoryKey | 'semua' },
-): { drivers: EcoDriverRank[]; live: boolean } {
+): { drivers: EcoDriverRank[]; live: boolean; loading: boolean } {
   const demo = mode === 'safest' ? ecoSafestDriversDemo : ecoTopDriversDemo
   const [drivers, setDrivers] = React.useState<EcoDriverRank[]>(demo)
   const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
   const key = JSON.stringify(params)
 
   React.useEffect(() => {
@@ -337,8 +364,10 @@ export function useEcoTopDrivers(
     if (!supabase) {
       setDrivers(mode === 'safest' ? ecoSafestDriversDemo : ecoTopDriversDemo)
       setLive(false)
+      setLoading(false)
       return
     }
+    setLoading(true)
     supabase
       .rpc('fleetora_eco_top_drivers', {
         p_mode: mode,
@@ -352,6 +381,7 @@ export function useEcoTopDrivers(
       })
       .then(({ data, error }) => {
         if (cancelled) return
+        setLoading(false)
         if (error || !data?.length) {
           setDrivers(mode === 'safest' ? ecoSafestDriversDemo : ecoTopDriversDemo)
           setLive(false)
@@ -366,13 +396,13 @@ export function useEcoTopDrivers(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, key])
 
-  return { drivers, live }
+  return { drivers, live, loading }
 }
 
 /** Titik pelanggaran peta dari RPC (koordinat valid, sudah terfilter tanggal/kategori). */
 export function useEcoMapPoints(
   params: EcoQueryParams & { category?: EcoCategoryKey | 'semua' } = {},
-): { points: EcoMapPoint[]; live: boolean; settled: boolean } {
+): { points: EcoMapPoint[]; live: boolean; settled: boolean; loading: boolean } {
   const [points, setPoints] = React.useState<EcoMapPoint[]>(ecoMapPointsDemo)
   const [live, setLive] = React.useState(false)
   const [settled, setSettled] = React.useState(false)
@@ -443,7 +473,7 @@ export function useEcoMapPoints(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
-  return { points, live, settled }
+  return { points, live, settled, loading: supabase ? !settled : false }
 }
 
 export interface EcoFilterOption {
@@ -573,4 +603,458 @@ export function useViolationLogs(filters: ViolationLogFilters): {
   }, [fetchPage, loading, rows.length, totalFiltered])
 
   return { rows, totalFiltered, live, loading, loadMore }
+}
+
+/* ------------------------------------------------------------------ */
+/* Planning Operasional                                                */
+/* ------------------------------------------------------------------ */
+
+export interface PlanningFilters extends EcoQueryParams {
+  armada?: string
+  driver?: string
+  tujuan?: string
+  ritase?: string
+}
+
+function planningRpcParams(filters: PlanningFilters) {
+  return {
+    p_start: filters.start ?? null,
+    p_end: filters.end ?? null,
+    p_days: 30,
+    p_armada: nullIfSemua(filters.armada),
+    p_driver: filters.driver && filters.driver !== 'semua' ? filters.driver : null,
+    p_tujuan: nullIfSemua(filters.tujuan),
+    p_ritase: nullIfSemua(filters.ritase),
+  }
+}
+
+export function usePlanningKpi(filters: PlanningFilters): { kpi: PlanningKpi; live: boolean; loading: boolean } {
+  const [kpi, setKpi] = React.useState<PlanningKpi>(planningKpiDemo)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(filters)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setKpi(planningKpiDemo)
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .rpc('fleetora_planning_kpi', planningRpcParams(filters))
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error || !data?.length) {
+          setKpi(planningKpiDemo)
+          setLive(false)
+          return
+        }
+        setKpi(data[0] as PlanningKpi)
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { kpi, live, loading }
+}
+
+export function usePlanningTrend(filters: PlanningFilters): { points: PlanningTrendPoint[]; live: boolean; loading: boolean } {
+  const [points, setPoints] = React.useState<PlanningTrendPoint[]>(() => planningTrendDemo(30))
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(filters)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setPoints(planningTrendDemo(30))
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .rpc('fleetora_planning_trend', planningRpcParams(filters))
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error || !data?.length) {
+          setPoints(planningTrendDemo(30))
+          setLive(false)
+          return
+        }
+        setPoints(
+          (data as (Omit<PlanningTrendPoint, 'label' | 'date'> & { bucket: string })[]).map((row) => ({
+            ...row,
+            date: String(row.bucket).slice(0, 10),
+            label: formatShortDateLabel(String(row.bucket).slice(0, 10)),
+          })),
+        )
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { points, live, loading }
+}
+
+export function usePlanningTujuan(
+  filters: PlanningFilters,
+): { items: { tujuan: string; total: number }[]; live: boolean; loading: boolean } {
+  const [items, setItems] = React.useState(planningTujuanDemo)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(filters)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setItems(planningTujuanDemo)
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .rpc('fleetora_planning_tujuan_breakdown', planningRpcParams(filters))
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error || !data?.length) {
+          setItems(planningTujuanDemo)
+          setLive(false)
+          return
+        }
+        setItems(data as { tujuan: string; total: number }[])
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { items, live, loading }
+}
+
+export function usePlanningRitase(
+  filters: PlanningFilters,
+): { items: { ritase: string; total: number }[]; live: boolean; loading: boolean } {
+  const [items, setItems] = React.useState(planningRitaseDemo)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(filters)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setItems(planningRitaseDemo)
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .rpc('fleetora_planning_ritase_stats', planningRpcParams(filters))
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error || !data?.length) {
+          setItems(planningRitaseDemo)
+          setLive(false)
+          return
+        }
+        setItems(data as { ritase: string; total: number }[])
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { items, live, loading }
+}
+
+export function usePlanningHourly(
+  filters: PlanningFilters,
+): { items: { jam: number; total: number }[]; live: boolean; loading: boolean } {
+  const [items, setItems] = React.useState(planningHourlyDemo)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(filters)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setItems(planningHourlyDemo)
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .rpc('fleetora_planning_hourly', planningRpcParams(filters))
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error || !data?.length) {
+          setItems(planningHourlyDemo)
+          setLive(false)
+          return
+        }
+        setItems(data as { jam: number; total: number }[])
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { items, live, loading }
+}
+
+export interface PlanningTopArmada {
+  nopol: string
+  total: number
+  drivers: number
+  ontime_pct: number
+}
+
+export interface PlanningTopDriver {
+  driver_id: string | null
+  driver: string
+  total: number
+  ontime_pct: number
+}
+
+export function usePlanningTopArmada(
+  filters: PlanningFilters,
+): { items: PlanningTopArmada[]; live: boolean; loading: boolean } {
+  const [items, setItems] = React.useState<PlanningTopArmada[]>(planningTopArmadaDemo)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(filters)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setItems(planningTopArmadaDemo)
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .rpc('fleetora_planning_top_armada', { ...planningRpcParams(filters), p_limit: 10 })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error || !data?.length) {
+          setItems(planningTopArmadaDemo)
+          setLive(false)
+          return
+        }
+        setItems(data as PlanningTopArmada[])
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { items, live, loading }
+}
+
+export function usePlanningTopDrivers(
+  filters: PlanningFilters,
+): { items: PlanningTopDriver[]; live: boolean; loading: boolean } {
+  const [items, setItems] = React.useState<PlanningTopDriver[]>(planningTopDriversDemo)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(filters)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setItems(planningTopDriversDemo)
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .rpc('fleetora_planning_top_drivers', { ...planningRpcParams(filters), p_limit: 10 })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error || !data?.length) {
+          setItems(planningTopDriversDemo)
+          setLive(false)
+          return
+        }
+        setItems(data as PlanningTopDriver[])
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { items, live, loading }
+}
+
+export interface PlanningOptions {
+  armadas: { value: string; label: string; hint?: string }[]
+  drivers: { value: string; label: string; hint?: string }[]
+  tujuans: { value: string; label: string; hint?: string }[]
+  ritases: { value: string; label: string; hint?: string }[]
+}
+
+export function usePlanningOptions(): PlanningOptions & { live: boolean } {
+  const demo: PlanningOptions = {
+    armadas: planningTopArmadaDemo.map((a) => ({ value: a.nopol, label: a.nopol })),
+    drivers: planningTopDriversDemo.map((d) => ({ value: d.driver_id ?? d.driver, label: d.driver })),
+    tujuans: planningTujuanDemo.map((t) => ({ value: t.tujuan, label: t.tujuan, hint: `${t.total} ritase` })),
+    ritases: planningRitaseDemo.map((r) => ({ value: r.ritase, label: r.ritase, hint: `${r.total} ritase` })),
+  }
+  const [options, setOptions] = React.useState<PlanningOptions>(demo)
+  const [live, setLive] = React.useState(false)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setOptions(demo)
+      setLive(false)
+      return
+    }
+    void Promise.all([
+      supabase.from('fleetora_planning_armada').select('nopol,pool,model').order('nopol').limit(600),
+      supabase.from('fleetora_planning_drivers').select('id,name,area').order('name').limit(600),
+      supabase.from('fleetora_planning_tujuan').select('value,count').order('count', { ascending: false }).limit(60),
+      supabase.from('fleetora_planning_ritase_options').select('value,count').order('count', { ascending: false }).limit(30),
+    ]).then(([armadaRes, driverRes, tujuanRes, ritaseRes]) => {
+      if (cancelled) return
+      const next: PlanningOptions = { ...demo }
+      if (!armadaRes.error && armadaRes.data?.length) {
+        next.armadas = (armadaRes.data as { nopol: string; pool: string; model: string }[]).map((a) => ({
+          value: a.nopol,
+          label: a.nopol,
+          hint: a.pool || a.model || undefined,
+        }))
+      }
+      if (!driverRes.error && driverRes.data?.length) {
+        next.drivers = (driverRes.data as { id: string; name: string; area: string }[]).map((d) => ({
+          value: d.id,
+          label: d.name,
+          hint: d.area || undefined,
+        }))
+      }
+      if (!tujuanRes.error && tujuanRes.data?.length) {
+        next.tujuans = (tujuanRes.data as EcoFilterOption[]).map((t) => ({
+          value: t.value,
+          label: t.value,
+          hint: `${t.count.toLocaleString('id-ID')} ritase`,
+        }))
+      }
+      if (!ritaseRes.error && ritaseRes.data?.length) {
+        next.ritases = (ritaseRes.data as EcoFilterOption[]).map((r) => ({
+          value: r.value,
+          label: r.value,
+          hint: `${r.count.toLocaleString('id-ID')} ritase`,
+        }))
+      }
+      setOptions(next)
+      setLive(true)
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return { ...options, live }
+}
+
+/** Tabel rencana perjalanan dengan pagination (load more). */
+export function usePlanningTrips(filters: PlanningFilters): {
+  rows: PlanningTripRow[]
+  total: number
+  live: boolean
+  loading: boolean
+  loadMore: () => void
+} {
+  const pageSize = 10
+  const [rows, setRows] = React.useState<PlanningTripRow[]>([])
+  const [total, setTotal] = React.useState(0)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(false)
+  const filtersRef = React.useRef(filters)
+  filtersRef.current = filters
+  const key = JSON.stringify(filters)
+
+  const applyDemoFallback = React.useCallback((offset: number, append: boolean) => {
+    const f = filtersRef.current
+    const filtered = planningTripsDemo.filter((row) => {
+      if (f.armada && f.armada !== 'semua' && row.nopol !== f.armada) return false
+      if (f.tujuan && f.tujuan !== 'semua' && row.tujuan !== f.tujuan) return false
+      if (f.ritase && f.ritase !== 'semua' && row.ritase !== f.ritase) return false
+      return true
+    })
+    setRows((prev) => (append ? [...prev, ...filtered.slice(offset, offset + pageSize)] : filtered.slice(0, pageSize)))
+    setTotal(filtered.length)
+    setLive(false)
+  }, [])
+
+  const fetchPage = React.useCallback(
+    async (offset: number, append: boolean) => {
+      setLoading(true)
+      try {
+        if (!supabase) {
+          applyDemoFallback(offset, append)
+          return
+        }
+        const { data, error } = await supabase.rpc('fleetora_planning_trips', {
+          ...planningRpcParams(filtersRef.current),
+          p_limit: pageSize,
+          p_offset: offset,
+        })
+        if (error) throw error
+        const mapped = (data ?? []) as PlanningTripRow[]
+        setRows((prev) => (append ? [...prev, ...mapped] : mapped))
+        setTotal(mapped[0]?.total_count ?? (append ? rows.length + mapped.length : mapped.length))
+        setLive(true)
+      } catch {
+        applyDemoFallback(offset, append)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [applyDemoFallback, rows.length],
+  )
+
+  React.useEffect(() => {
+    void fetchPage(0, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  const loadMore = React.useCallback(() => {
+    if (loading || rows.length >= total) return
+    void fetchPage(rows.length, true)
+  }, [fetchPage, loading, rows.length, total])
+
+  return { rows, total, live, loading, loadMore }
 }

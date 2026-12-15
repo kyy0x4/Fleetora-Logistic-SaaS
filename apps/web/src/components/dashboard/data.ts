@@ -222,3 +222,126 @@ export const ecoMapPointsDemo: EcoMapPoint[] = [
   { lat: -6.245, lng: 106.85, category: 'tikungan', severity: 'RINGAN', driver: 'Andi Wijaya', plate: 'B 2109 RF', location: 'Pool Utama', detail: 'Belokan tajam', time: '09 Des · 08:17 WIB' },
   { lat: -6.97, lng: 107.63, category: 'overspeed', severity: 'KRITIS', driver: 'Dewi Lestari', plate: 'B 3310 PQ', location: 'Tol Padaleunyi', detail: '95 km/jam', time: '08 Des · 21:03 WIB' },
 ]
+
+export type PlanningKpi = {
+  total_ritase: number
+  armada_beroperasi: number
+  driver_bertugas: number
+  ontime_pct: number
+  late_count: number
+  avg_late_minutes: number
+  avg_deviation: number
+}
+
+export type PlanningTrendPoint = {
+  date: string
+  label: string
+  total: number
+  planned: number
+  actual_out: number
+  ontime_departure: number
+  late_departure: number
+  armada_aktif: number
+  driver_bertugas: number
+}
+
+export type PlanningTripRow = {
+  id: string
+  tanggal: string
+  nopol: string
+  driver: string
+  shift: string
+  ritase: string
+  tujuan: string
+  pdc_muat: string
+  area: string
+  plan_dccp: string | null
+  actual_outpool: string | null
+  deviasi_menit: number | null
+  status: string
+  total_count?: number
+}
+
+export const planningKpiDemo: PlanningKpi = {
+  total_ritase: 2980,
+  armada_beroperasi: 91,
+  driver_bertugas: 148,
+  ontime_pct: 82.4,
+  late_count: 447,
+  avg_late_minutes: 38,
+  avg_deviation: -96,
+}
+
+const PLANNING_TREND_PATTERN: Omit<PlanningTrendPoint, 'date' | 'label'>[] = [
+  { total: 118, planned: 118, actual_out: 112, ontime_departure: 94, late_departure: 18, armada_aktif: 88, driver_bertugas: 132 },
+  { total: 104, planned: 104, actual_out: 101, ontime_departure: 85, late_departure: 16, armada_aktif: 81, driver_bertugas: 121 },
+  { total: 126, planned: 126, actual_out: 119, ontime_departure: 101, late_departure: 18, armada_aktif: 90, driver_bertugas: 138 },
+  { total: 96, planned: 96, actual_out: 90, ontime_departure: 74, late_departure: 16, armada_aktif: 76, driver_bertugas: 112 },
+  { total: 110, planned: 110, actual_out: 106, ontime_departure: 89, late_departure: 17, armada_aktif: 85, driver_bertugas: 127 },
+]
+
+export function planningTrendDemo(days: number): PlanningTrendPoint[] {
+  const points: PlanningTrendPoint[] = []
+  const end = new Date(Date.UTC(2026, 11, 15))
+  for (let i = 0; i < days; i += 1) {
+    const d = new Date(end)
+    d.setUTCDate(end.getUTCDate() - (days - 1 - i))
+    const seg = PLANNING_TREND_PATTERN[(i * 2 + 1) % PLANNING_TREND_PATTERN.length]
+    points.push({
+      date: d.toISOString().slice(0, 10),
+      label: `${String(d.getUTCDate()).padStart(2, '0')} ${MONTH_ABBR_ID[d.getUTCMonth()]}`,
+      ...seg,
+    })
+  }
+  return points
+}
+
+export const planningTujuanDemo = [
+  { tujuan: 'IKT', total: 738 },
+  { tujuan: 'PTB', total: 512 },
+  { tujuan: 'DOMESTIK', total: 388 },
+  { tujuan: 'EKY', total: 301 },
+  { tujuan: 'PATIMBAN', total: 214 },
+  { tujuan: 'TPT', total: 167 },
+  { tujuan: 'NCBT', total: 149 },
+  { tujuan: 'SCY', total: 121 },
+]
+
+export const planningRitaseDemo = [
+  { ritase: 'RIT 1', total: 1420 },
+  { ritase: 'RIT 2', total: 864 },
+  { ritase: 'RIT 3', total: 289 },
+  { ritase: 'RIT 4', total: 158 },
+  { ritase: 'RIT 5', total: 74 },
+  { ritase: 'RIT 6', total: 61 },
+  { ritase: 'RIT 7', total: 58 },
+  { ritase: 'RIT 8', total: 56 },
+]
+
+export const planningHourlyDemo = Array.from({ length: 24 }, (_, jam) => ({
+  jam,
+  total: [4, 2, 1, 1, 3, 18, 44, 38, 12, 8, 14, 22, 26, 18, 12, 16, 24, 19, 9, 6, 5, 4, 3, 2][jam],
+}))
+
+export const planningTopArmadaDemo = [
+  { nopol: 'B 9569 KEH', total: 216, drivers: 9, ontime_pct: 81.2 },
+  { nopol: 'B 9123 UT', total: 148, drivers: 6, ontime_pct: 88.4 },
+  { nopol: 'B 7822 KJ', total: 132, drivers: 5, ontime_pct: 79.6 },
+  { nopol: 'B 4451 TX', total: 118, drivers: 7, ontime_pct: 84.1 },
+  { nopol: 'B 2109 RF', total: 104, drivers: 4, ontime_pct: 90.2 },
+]
+
+export const planningTopDriversDemo = [
+  { driver_id: 'demo-1', driver: 'Budi Santoso', total: 64, ontime_pct: 87.5 },
+  { driver_id: 'demo-2', driver: 'Agus Prasetyo', total: 58, ontime_pct: 82.1 },
+  { driver_id: 'demo-3', driver: 'Rudi Hartono', total: 51, ontime_pct: 90.4 },
+  { driver_id: 'demo-4', driver: 'Andi Wijaya', total: 44, ontime_pct: 79.8 },
+  { driver_id: 'demo-5', driver: 'Dewi Lestari', total: 39, ontime_pct: 85.7 },
+]
+
+export const planningTripsDemo: PlanningTripRow[] = [
+  { id: 'TRP-DEMO-1', tanggal: '2026-12-15', nopol: 'B 9569 KEH', driver: 'Budi Santoso', shift: 'DAY SHIFT', ritase: 'RIT 1', tujuan: 'IKT', pdc_muat: 'EKY', area: 'JBK', plan_dccp: '06:00:00', actual_outpool: '05:42:00', deviasi_menit: -18, status: 'ONTIME' },
+  { id: 'TRP-DEMO-2', tanggal: '2026-12-15', nopol: 'B 9123 UT', driver: 'Agus Prasetyo', shift: 'DAY SHIFT', ritase: 'RIT 2', tujuan: 'PTB', pdc_muat: 'EKY', area: 'JBK', plan_dccp: '09:30:00', actual_outpool: '10:14:00', deviasi_menit: 44, status: 'LATE' },
+  { id: 'TRP-DEMO-3', tanggal: '2026-12-15', nopol: 'B 7822 KJ', driver: 'Rudi Hartono', shift: 'NIGHT SHIFT', ritase: 'RIT 1', tujuan: 'PATIMBAN', pdc_muat: 'SCY', area: 'TMMIN', plan_dccp: '22:00:00', actual_outpool: null, deviasi_menit: null, status: 'MENUNGGU' },
+  { id: 'TRP-DEMO-4', tanggal: '2026-12-14', nopol: 'B 4451 TX', driver: 'Andi Wijaya', shift: 'DAY SHIFT', ritase: 'RIT 3', tujuan: 'DOMESTIK', pdc_muat: 'EKY', area: 'JBK', plan_dccp: '13:15:00', actual_outpool: '13:05:00', deviasi_menit: -10, status: 'ONTIME' },
+]

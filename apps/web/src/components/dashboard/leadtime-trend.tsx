@@ -65,7 +65,7 @@ export function LeadtimeTrendCard({ onOpen }: { onOpen: () => void }) {
   const [hover, setHover] = React.useState<number | null>(null)
   const wrapRef = React.useRef<HTMLDivElement>(null)
 
-  const { points: data } = useLeadtimeTrend(range)
+  const { points: data, loading: trendLoading } = useLeadtimeTrend(range)
   const geo = React.useMemo(() => buildGeometry(data), [data])
 
   const totalTrips = data.reduce((s, d) => s + d.trips, 0)
@@ -127,7 +127,7 @@ export function LeadtimeTrendCard({ onOpen }: { onOpen: () => void }) {
         <div className="fleetora-trend-stats" aria-label="Ringkasan leadtime periode terpilih">
           <div>
             <span><CircleGauge size={13} aria-hidden="true" /> Ontime rata-rata</span>
-            <strong>{avgOntime}%</strong>
+            <strong>{trendLoading ? '—' : `${avgOntime}%`}</strong>
             <em className={vsTarget >= 0 ? 'is-positive' : 'is-negative'}>
               {vsTarget >= 0 ? <TrendingUp size={11} aria-hidden="true" /> : <TrendingDown size={11} aria-hidden="true" />}
               {vsTarget >= 0 ? '+' : ''}{vsTarget} vs target 90%
@@ -135,17 +135,17 @@ export function LeadtimeTrendCard({ onOpen }: { onOpen: () => void }) {
           </div>
           <div>
             <span><Truck size={13} aria-hidden="true" /> Total trip selesai</span>
-            <strong>{totalTrips.toLocaleString('id-ID')}</strong>
+            <strong>{trendLoading ? '—' : totalTrips.toLocaleString('id-ID')}</strong>
             <em className="is-neutral">Periode {RANGE_TABS.find((t) => t.key === range)?.label}</em>
           </div>
           <div>
             <span><Timer size={13} aria-hidden="true" /> Delay</span>
-            <strong>{totalDelay}</strong>
+            <strong>{trendLoading ? '—' : totalDelay}</strong>
             <em className="is-negative">{Math.round((totalDelay / Math.max(totalTrips, 1)) * 1000) / 10}% dari trip</em>
           </div>
           <div>
             <span><Flag size={13} aria-hidden="true" /> Terbaik</span>
-            <strong>{best.ontime}%</strong>
+            <strong>{trendLoading ? '—' : `${best.ontime}%`}</strong>
             <em className="is-positive">{best.label.replace(/^(Sen|Sel|Rab|Kam|Jum|Sab|Min), /, '')}</em>
           </div>
         </div>
@@ -156,7 +156,11 @@ export function LeadtimeTrendCard({ onOpen }: { onOpen: () => void }) {
           <span><i className="is-target" /> Target 90%</span>
         </div>
 
-        <div ref={wrapRef} className="fleetora-trend-chart" role="img" aria-label={`Grafik tren leadtime: rata-rata ontime ${avgOntime} persen selama ${data.length} titik data. Titik tertinggi ${best.ontime} persen pada ${best.label}. Data demo.`}>
+        <div ref={wrapRef} className="fleetora-trend-chart" role="img" aria-label={`Grafik tren leadtime: rata-rata ontime ${avgOntime} persen selama ${data.length} titik data. Titik tertinggi ${best.ontime} persen pada ${best.label}.`}>
+          {trendLoading ? (
+            <div className="fleetora-skeleton fleetora-eco-chart-skeleton" aria-hidden="true" />
+          ) : (
+            <>
           <svg
             viewBox={`0 0 ${W} ${H}`}
             className="fleetora-trend-svg"
@@ -252,6 +256,8 @@ export function LeadtimeTrendCard({ onOpen }: { onOpen: () => void }) {
               <span>Delay <strong>{active.delay} trip</strong></span>
               <span>Total <strong>{active.trips} trip</strong></span>
             </div>
+          )}
+            </>
           )}
         </div>
       </CardContent>

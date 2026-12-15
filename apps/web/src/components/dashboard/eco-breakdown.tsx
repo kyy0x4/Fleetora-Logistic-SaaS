@@ -13,7 +13,7 @@ const GAP = 4
 export function EcoBreakdownCard({ onOpen }: { onOpen: () => void }) {
   const prefersReducedMotion = useReducedMotion()
   const [active, setActive] = React.useState<number | null>(null)
-  const { categories, total, live } = useEcoBreakdown()
+  const { categories, total, live, loading } = useEcoBreakdown()
 
   let acc = 0
   const segments = categories.map((c) => {
@@ -50,6 +50,15 @@ export function EcoBreakdownCard({ onOpen }: { onOpen: () => void }) {
       </CardHeader>
 
       <CardContent className="px-5 pb-4">
+        {loading ? (
+          <div aria-hidden="true">
+            <div className="fleetora-skeleton fleetora-donut-skeleton" />
+            <div className="fleetora-skeleton fleetora-skeleton-line" style={{ margin: '0 8px 10px' }} />
+            <div className="fleetora-skeleton fleetora-skeleton-line is-short" style={{ margin: '0 8px 10px' }} />
+            <div className="fleetora-skeleton fleetora-skeleton-line" style={{ width: '64%', margin: '0 8px' }} />
+          </div>
+        ) : (
+          <>
         <div className="fleetora-eco-donut-wrap">
           <svg viewBox="0 0 200 200" className="fleetora-eco-donut" role="img" aria-label={`Donut kategori eco driving: ${segments.map((s) => `${s.label} ${s.count} event`).join(', ')}. Data estimasi smartphone.`}>
             <circle cx="100" cy="100" r={R} className="fleetora-donut-track" />
@@ -116,6 +125,8 @@ export function EcoBreakdownCard({ onOpen }: { onOpen: () => void }) {
             </li>
           ))}
         </ul>
+          </>
+        )}
       </CardContent>
 
       <Separator />

@@ -1,57 +1,132 @@
-# Fleetora Session History & Handoff
+# Fleetora / KMDI Monitoring Center — Progress & Handoff
 
-Updated: 2026-12-10
+Updated: 2026-12-15
+Branch: `Experiment`
+Last pushed commit: `fc9cbd9` — *feat: dashboard analytics & Eco Driving page on Supabase direct mode*
+Status: ada perubahan sesi 15 Des 2026 yang **belum di-push** (overscroll fix, skeleton loading, shadcn date picker, halaman Planning Operasional).
 
-This is a continuation note for a new session. Read it before continuing Fleetora UI work, then inspect the current source rather than assuming this note is newer than the code.
+> Baca dokumen ini sebelum melanjutkan pekerjaan. Selalu verifikasi kondisi kode & database saat ini — dokumen bisa tertinggal dari implementasi.
 
-## Project
+## 1. Produk
+
+**Fleetora** (brand tampil: **KMDI Logistics**, judul tab: **KMDI - Monitoring Center**) adalah SaaS monitoring armada logistik: liveview GPS, riwayat & journal trip, leadtime, eco driving, estimasi CO₂, planning operasional, dan Tenko. Bukan WMS/ERP.
 
 - Workspace: `Logistik SaaS Project`
-- Web app: `apps/web`
-- API app: `apps/api` (NestJS starter endpoints: `GET /v1/dashboard`, `POST /v1/checkpoint-status`)
-- Preview: `http://localhost:5173/`
-- Build check: `npm run build --prefix apps/web`
+- Web: `apps/web` — React 19 + Vite 8 + TypeScript + Tailwind 4 + Leaflet/OSM + lucide-react + motion
+- API: `apps/api` — NestJS 12 (ESM, Vitest) — **saat ini tidak dipakai runtime** (mode Vercel + Supabase langsung, lihat §4)
+- Preview: `http://localhost:5173/` (web) · `http://127.0.0.1:4173/` (vite preview build)
+- Build: `npm run build --prefix apps/web` · API test: `npm test --prefix apps/api` (13 test)
 
-## User direction and decisions
+## 2. Yang Sudah Dikerjakan
 
-1. Early visual directions (including an Apple Liquid Glass / SVG displacement refraction experiment and Lavender / Ocean-Arctic-Neutral palette trials) were explored and then replaced because they felt too busy ("terlalu rame").
-2. The user uploaded and approved the calm matte dark charcoal `TransGlobal — Tracking Orders List` reference (`media_1796920976693_f6dcaad8.webp`) and asked to match its clean composition while preserving Fleetora-specific operations: Leadtime, Liveview, Eco Driving, Tenko, and related logistics activity.
-3. Keep both night (`#111211` / `#191a18` + warm coral `#f38d68`) and light (`#f6f5f2` / `#ffffff` + warm coral `#ea7652`) themes. Theme preference is persisted in `localStorage`.
-4. Use OpenStreetMap via Leaflet (`react-leaflet`) for maps, and Lucide via `lucide-react` for icons.
-5. Unify typography across the entire app (`Jost` for headings/KPI numbers, `Archivo` at consistent `10px–11px` sizing for controls, dropdowns, tables, and form fields) and replace native `<select>` / `window.alert()` with themed in-app components (`SelectMenu`, Bell Alert Log popover, and `ToastNoticeBanner`).
-6. User explicitly requested updating both `FLEETORA_SESSION_HANDOFF.md` and `MD/02-design/DESIGN.md` to reflect the approved design system.
+### 2.1 Dashboard utama (`apps/web/src/main.tsx`, `components/dashboard/`)
+- KPI ringkasan, command bar, workspace 3 kolom (heatmap leadtime, riwayat trip + checkpoint, peta OSM + kartu driver), tabel Aktivitas terbaru.
+- **Section analitik baru** (`dashboard-analytics.tsx`) terpasang di antara workspace dan tabel aktivitas:
+  - **Tren Leadtime Pengiriman** — area chart ontime % + batang delay + garis target 90%, tab 7/30 hari/Kuartal, hover crosshair + tooltip, 4 statistik turunan.
+  - **Eco Breakdown** — donut 4 kategori + legend progress bar + skor rata-rata/total di footer.
+  - **Eco Violations** — daftar pelanggaran terbaru, filter severity via Tabs, klik baris ke halaman Eco Driving.
+  - KPI atas, heatmap, dan tabel aktivitas **masih data demo hardcoded** di `main.tsx`.
+- Dev server web yang sudah jalan akan hot-reload; env Supabase hanya terbaca saat server start (restart `dev:web` setelah ganti env).
 
-## Current UI and implementation
+### 2.2 Halaman Eco Driving (`components/dashboard/eco-driving-page.tsx`)
+Menu **Performa → Eco Driving**. Terhubung penuh ke Supabase:
+- Filter bar: preset periode **7/14/30 hari, Bulan ini, Custom** (date picker shadcn), dropdown **Customer** & **Area** (opsi + jumlah event asli dari view), chip kategori aktif, tombol Reset.
+- **5 score card**: Total Violations, Harsh Acceleration, Harsh Braking, Sharp Turn, Overspeed (nilai & % mengikuti periode dan cross-filter).
+- **Bar chart Violations per Day** (stacked per kategori, hover tooltip).
+- **Donut Violations Percentage** (klik segmen/legend = cross-filter).
+- **Violation Distribution Map** — Leaflet, 250 titik GPS terbaru, warna per severity, popup detail, zoom mouse-wheel aktif saat kursor di atas peta.
+- **Top 10 Pelanggar / Driver Paling Aman** (Tabs, mengikuti filter tanggal/customer/area/kategori).
+- **Violation Logs** — pencarian (driver/plat/lokasi/jenis), filter severity + kategori, load-more pagination.
+- **Cross-filter lintas chart**: klik kategori di donut/bar/score card → bar chart hanya menampilkan kategori itu (sumbu menyesuaikan), donut menjadi ring kategori terpilih, Total Violations berubah ke hitungan kategori itu, kartu kategori lain meredup, ranking/peta/logs ikut tersaring. Klik lagi / chip × / Reset untuk melepas.
+- **Warna kategori**: overspeed **merah** `--eco-overspeed`, akselerasi **biru** `--eco-akselerasi`, pengereman/perlambatan **kuning** `--eco-pengereman`, tikungan **ungu** `--eco-tikungan` (definisi di kedua tema, `index.css` + `data.ts` `colorVar`).
 
-- **Topbar (`apps/web/src/main.tsx`)**: Full-bleed sticky header with `Fleetora` brand, centered pill navigation with exclusive `<details name="fleetora-navigation-groups">` dropdowns and coral active indicator dots, circular Search/Bell/Theme buttons, themed Bell **Log Peringatan** popover (`fleetora-alert-popover`), and `Rina Sari` profile pill.
-- **Dashboard (`apps/web/src/main.tsx`)**:
-  - Overview heading (`Tracking Armada`) + 3 KPI blocks (`Total Armada`, `Trip Aktif`, `Leadtime Ontime`) with inline trend deltas.
-  - Pill command bar (`Operasional Armada · Data demo`, `7 trip perlu perhatian`, filter toggle, CSV export with toast feedback, and coral `Buka Liveview` CTA).
-  - 3-column workspace:
-    1. `Leadtime`: interactive `Hari | Minggu | Bulan | Kuartal` switcher, 3 summary stats, and 7×14 rounded-tile heatmap.
-    2. `Riwayat perjalanan`: trip ID + status badge, checkpoint timeline, and `Rute` / `Estimasi tiba (ETA)` rows.
-    3. Right stack: OpenStreetMap `Liveview` card with `Maximize2` expand trigger + separate `Driver · Armada` summary card (`fleetora-courier-card`) with quick links to `Journal Trip` and `Liveview`.
-  - `Aktivitas terbaru`: aligned header row with `Trip | Eco Driving | Tenko` pill tabs, search input, themed `SelectMenu` status filter, row counter, and rounded table surface.
-- **Module Screens (`apps/web/src/components/screens.tsx`)**:
-  - `TableView`, `Liveview`, `Journal`, `TenkoForm`, `TenkoDashboard`, `Analytics`, and `SettingsView` all share unified `Jost` + `Archivo` typography and CSS theme variables (stale `#16314A`/`#2E4F6B`/`#A9BDC9` color classes removed).
-  - All dropdowns (`FilterBar` Status & Customer, `Liveview` Status, `Analytics` Period & Customer, and `Input Tenko` Driver selector) use `SelectMenu` (`apps/web/src/components/ui/select-menu.tsx`) with uniform `11px` font sizing and themed popovers.
-  - All `window.alert(...)` placeholders were replaced with `ToastNoticeBanner` (`apps/web/src/components/ui/alert-log.tsx`), and `FilterBar` search/dropdowns and CSV export in `TableView` and `Liveview` are interactive.
+### 2.3 Date picker shadcn (semua halaman)
+- Komponen baru di `components/ui/`: `popover.tsx`, `calendar.tsx` (react-day-picker v10, locale Indonesia), `date-picker.tsx` (`DatePicker` tunggal + `DateRangePicker` rentang).
+- Dipakai di: preset Custom Eco Driving (2× DatePicker) dan filter bar Planning Operasional (DateRangePicker).
+- Styling kalender kustom di `index.css` (`.fleetora-cal-*`), ter-theme ke variabel Fleetora, mendukung selected/today/range-middle.
 
-## Important files
+### 2.4 Halaman Planning Operasional (`components/dashboard/planning-page.tsx`)
+Menu **Monitoring → Planning Operasional** (baru). Sumber data: tabel `trips` asli.
+- Filter bar: DateRangePicker + **Armada** (nopol), **Driver** (uuid), **Tujuan** (`pdc_bongkar`), **Ritase** (`ritase_no`) — semua opsi dari data asli, berlaku ke semua chart/tabel.
+- **5 KPI**: Total Ritase, Armada Beroperasi (unit unik), Driver Bertugas (unik), On-time Departure %, Rata-rata Keterlambatan. Definisi on-time: `actual_outpool` ≤ `plan_dccp` + 15 menit (awal dihitung on-time). Rata-rata late dibatasi deviasi ≤360 menit agar outlier lintas tengah malam tidak mendistorsi.
+- **Ritase per Hari** (stacked on-time hijau vs late merah), **Donut Distribusi Tujuan** top-8 + bucket "Lainnya" (total donut = KPI total).
+- **Jam Keberangkatan Aktual** (24 bar/jam, puncak tersorot), **Ritase ke-N** (horizontal bars).
+- **Top Armada**, **Top Driver**, kartu **Armada Aktif per Hari + insight** (puncak jam, tujuan terbanyak, armada/driver teraktif, rata-rata ritase/hari).
+- **Tabel Rencana Perjalanan**: tanggal, armada, driver, shift, ritase, tujuan, plan, aktual, deviasi (mnt), badge status ONTIME/LATE/MENUNGGU/BERANGKAT + load-more.
 
-- `apps/web/src/main.tsx` — shell, topbar, Bell alert log, dashboard layout, trip selection, toast state.
-- `apps/web/src/index.css` — matte charcoal night & warm light themes, responsive layout, `SelectMenu`, `AlertLog`, `ToastNoticeBanner`, and reduced-motion rules.
-- `apps/web/src/components/screens.tsx` — module screens (`Liveview`, `Journal Trip`, `Input Tenko`, `Dashboard Tenko`, `Leadtime`, `Eco Driving`, `Emisi CO₂`, `Settings`, `TableView`).
-- `apps/web/src/components/ui/select-menu.tsx` — themed custom dropdown component (`SelectMenu`).
-- `apps/web/src/components/ui/alert-log.tsx` — alert log items & `ToastNoticeBanner` component.
-- `apps/web/src/components/ui/button.tsx` and `apps/web/src/components/ui/badge.tsx` — shared themed controls.
-- `MD/02-design/DESIGN.md` — updated design specification matching the current approved system.
+### 2.5 Perbaikan UX terakhir (sesi 15 Des, belum push)
+- **Overscroll**: `overscroll-behavior: none` + `overflow-x: clip` di `html/body`, background root mengikuti tema via `:has()` (mode terang tidak lagi menampilkan bidang hitam saat bounce-scroll).
+- **Skeleton loading**: hook tidak lagi mengisi state awal dengan data demo saat Supabase terkonfigurasi — semua kartu/chart Eco Driving + dashboard menampilkan skeleton berdenyut sampai fetch pertama selesai. Data demo hanya muncul sebagai fallback bila env belum diisi (disertai banner "Database belum terhubung…").
+- Branding: logo `assets/images/Logo.png` (KMDI Logistics, transparan tanpa chip putih — teks hitam di tema gelap kontrasnya tipis), favicon tab = truk merah dari `assets/images/logo1.webp` (versi persegi 256px di `public/favicon-logo1.webp`), judul tab **KMDI - Monitoring Center**.
+- Badge teks "Data Supabase / Estimasi smartphone / Data demo" dihapus dari halaman Eco Driving dan kartu dashboard.
 
-## Verification
+## 3. Mode Data: Vercel + Supabase Langsung (keputusan 15 Des 2026)
 
-- `npm run build --prefix apps/web` passed after the latest edits (`tsc -b && vite build`).
--Note: Chrome DevTools MCP could not attach (`DevToolsActivePort` missing because remote debugging was not active in Chrome), so live browser inspection of the latest edits should be checked directly at `http://localhost:5173/`.
+Dipilih karena belum ada budget VPS: **tidak ada server yang harus jalan terus**. Frontend query Supabase langsung; anon key memang publishable, keamanan dijaga RLS.
 
-## Resume guidance
+- Frontend: `apps/web/src/lib/supabase.ts` — client dari `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`. Null bila env kosong → semua hook fallback ke data demo + banner.
+- Lokal: `apps/web/.env.local` (URL project sudah terisi, anon key diisi manual, ter-ignore git). Perubahan env butuh restart `dev:web`.
+- Vercel: Root Directory `apps/web`, set kedua env di dashboard, redeploy. Template: `apps/web/.env.example`.
+- **Jangan pernah** menaruh service_role key / DATABASE_URL di env frontend.
 
-Before changing UI, inspect the current source files (`apps/web/src/main.tsx`, `apps/web/src/components/screens.tsx`, `apps/web/src/index.css`) and `MD/02-design/DESIGN.md`, preserve the matte charcoal/warm light design, `SelectMenu`, `AlertLog`/`ToastNoticeBanner`, OpenStreetMap, and `Jost`/`Archivo` typography, and run `npm run build --prefix apps/web` after edits.
+Objek database (`supabase/fleetora-views.sql`, idempoten — sudah dieksekusi ke project Supabase, bisa dijalankan ulang):
+- View `fleetora_eco_parsed` — parsing `Tanggal` teks campuran (`06 Okt 2026` & `01-Apr-26`) → date, kategori (`pengereman|overspeed|akselerasi|tikomen`), severity dihitung di SQL. Severity: `Tingkat Urgensi='Penting'` atau overspeed ≥90 → KRITIS; overspeed ≥75 → PERINGATAN; overspeed <75 → RINGAN; lainnya PERINGATAN.
+- View `fleetora_eco_customers`, `fleetora_eco_areas`, `fleetora_planning_armada`, `fleetora_planning_drivers`, `fleetora_planning_tujuan`, `fleetora_planning_ritase_options`.
+- RPC: `fleetora_eco_trend`, `fleetora_leadtime_trend`, `fleetora_eco_top_drivers`, `fleetora_eco_map_points`, `fleetora_planning_kpi`, `fleetora_planning_trend`, `fleetora_planning_tujuan_breakdown`, `fleetora_planning_ritase_stats`, `fleetora_planning_hourly`, `fleetora_planning_top_armada`, `fleetora_planning_top_drivers`, `fleetora_planning_trips`.
+- Semua function `SECURITY DEFINER` milik postgres; grant SELECT/EXECUTE hanya ke `anon, authenticated` untuk objek `fleetora_*`.
+- **Keamanan**: tabel dasar tidak diubah RLS-nya. `eco_driving_violations` tetap hanya authenticated; `leadtimes/trips/armada/drivers` policy existing tidak disentuh. Anon hanya bisa membaca view/function di atas.
+- Catatan performa: fungsi peta awalnya timeout (planner meng-inline CTE bounds per baris) — sudah diperbaiki menjadi plpgsql dengan bounds sebagai variabel (~1,3 dtk sebagai anon).
+
+## 4. API NestJS (`apps/api`) — Dormant
+
+Endpoint dashboard yang dibangun minggu ini tetap ada dan jalan bila `npm run dev:api` dijalankan (`DATABASE_URL` di `apps/api/.env`):
+`GET /v1/dashboard/leadtime-trend`, `/eco-breakdown`, `/eco-violations`, `/eco-trend`, `/eco-top-drivers`, `/eco-map-points`, `/eco-filter-options` + lama `/v1/dashboard`, `/v1/checkpoint-status`.
+Frontend **tidak lagi memanggilnya** di mode Supabase langsung. Kode dipertahankan bila nanti pindah ke deploy API terpisah (Railway/Render/VPS) atau butuh logika server-side (auth, audit, write).
+
+## 5. Design System (ringkasan)
+
+- Tema: matte charcoal night (`#111211/#191a18`, aksen coral `#f38d68`) & warm stone light (`#f6f5f2/#ffffff`, `#ea7652`), tersimpan di `localStorage`, class `fleetora-shell[data-theme]`.
+- Tipografi: Jost headings/KPI, Archivo 9–11px untuk kontrol/tabel.
+- Komponen shadcn/ui di `components/ui/`: `button`, `badge`, `card`, `tabs`, `progress`, `separator`, `popover`, `calendar`, `date-picker` (+ kustom `select-menu`, `alert-log`/toast). Semua ter-theme ke variabel `--surface/--border/--accent/--success/--warning/--danger/--info` dan `--eco-*`.
+- Acuan detail: `MD/02-design/DESIGN.md` dan `FLEETORA_DESIGN_PRD_V2.md` (yang terakhir sudah **tidak** sesuai implementasi charcoal/coral — jangan dipakai sebagai acuan visual).
+- Angka Indonesia (titik ribuan, koma desimal), waktu WIB, status selalu ada teks/ikon selain warna, `prefers-reduced-motion` dihormati.
+
+## 6. File Penting
+
+| File | Isi |
+|---|---|
+| `apps/web/src/main.tsx` | Shell, topbar (logo KMDI), dashboard lama (KPI/heatmap/tabel masih demo), nav Monitoring termasuk Planning Operasional |
+| `apps/web/src/components/dashboard/hooks.ts` | Semua hook data Supabase + fallback demo (dashboard, eco, planning) |
+| `apps/web/src/components/dashboard/data.ts` | Tipe + data demo fallback semua halaman |
+| `apps/web/src/components/dashboard/eco-driving-page.tsx` | Halaman Eco Driving lengkap (filter bar, cross-filter, skeleton) |
+| `apps/web/src/components/dashboard/planning-page.tsx` | Halaman Planning Operasional lengkap |
+| `apps/web/src/components/dashboard/eco-map.tsx` | Peta distribusi Leaflet (zoom on hover) |
+| `apps/web/src/components/ui/date-picker.tsx` | DatePicker + DateRangePicker shadcn |
+| `apps/web/src/components/screens.tsx` | Routing layar modul; Leadtime & Emisi CO₂ masih `Analytics` demo generik |
+| `apps/web/src/lib/supabase.ts` | Client Supabase dari env frontend |
+| `supabase/fleetora-views.sql` | Sumber kebenaran objek DB dashboard/planning (idempoten) |
+| `apps/api/src/dashboard/*`, `src/database/*` | Endpoint NestJS dormant (SQL sama dengan RPC) |
+| `apps/web/public/logo-kline.png`, `favicon-logo1.webp` | Logo topbar & ikon tab dari `assets/images/` |
+| `MD/PRD.md`, `MD/01-product/*`, `MD/04-data/schema.md` | PRD & domain rules awal (sebagian sudah dilampaui implementasi Supabase direct) |
+
+## 7. Status Git & Verifikasi
+
+- Branch `Experiment`, remote `origin` (github.com/kyy0x4/Fleetora-Logistic-SaaS).
+- Terakhir push: `fc9cbd9` (dashboard analytics + Eco Driving mode Supabase).
+- **Belum di-push** (perubahan 15 Des setelah commit itu): overscroll fix + skeleton loading, shadcn date picker (popover/calendar/date-picker + penggantian input Eco), SQL planning + halaman Planning Operasional + wiring navigasi, perbaikan label tren planning & batas deviasi KPI.
+- `.env*` lokal dan `.env.local` tidak pernah ter-commit (ter-ignore). `assets/.DS_Store` ter-ignore. Folder `.github/skills/skill-inspector/` untracked dari sebelum sesi ini — bukan bagian pekerjaan, biarkan kecuali ingin dibersihkan.
+- Terverifikasi: build web hijau berkali-kali, API test 13/13, RPC/view diuji sebagai `SET ROLE anon` via psql, PostgREST live dengan anon key, screenshot browser (dashboard, Eco Driving, Planning) setelah tiap perubahan besar.
+
+## 8. Sisa Pekerjaan / Arah Berikutnya
+
+1. **Push** perubahan yang belum ter-commit (lihat §7), lalu deploy Vercel (root `apps/web`, env Supabase).
+2. Halaman **Leadtime** & **Emisi CO₂** masih layar demo generik (`Analytics` di `screens.tsx`) — sambungkan ke Supabase dengan pola yang sama bila dikejar.
+3. **KPI atas dashboard + heatmap + tabel aktivitas** masih hardcoded demo di `main.tsx` — bisa disambungkan ke `fleetora_leadtime_trend` + agregasi armada.
+4. **Liveview / Riwayat / Journal** masih simulasi — tabel `trips`/`leadtimes` sudah siap untuk data asli.
+5. **Auth belum ada** — halaman terbuka penuh; bila nanti login, anon policy harus diganti authenticated + RLS per tenant.
+6. Logo KMDI teks hitam di tema gelap kontras tipis — pertimbangkan versi putih khusus dark mode dari desainer.
+7. Pertanyaan terbuka lama di `MD/PRD.md` §15 (nama final, white-label, dark mode, tanda tangan Tenko, dst.) — sebagian sudah terjawab oleh keputusan di atas (brand KMDI, dark default), sisanya masih terbuka.
+
+## 9. Resume Guidance
+
+Sebelum mengubah UI, inspeksi sumber terkini: `apps/web/src/components/dashboard/eco-driving-page.tsx`, `planning-page.tsx`, `hooks.ts`, `apps/web/src/index.css`, dan `supabase/fleetora-views.sql`. Pertahankan tema charcoal/coral, `SelectMenu`, toast in-app, OSM, tipografi Jost/Archivo, dan pola skeleton-loading. Setelah edit web jalankan `npm run build --prefix apps/web`; setelah edit SQL jalankan ulang `supabase/fleetora-views.sql` via psql `DATABASE_URL` lalu uji sebagai anon. Jangan commit `.env*` berisi secret.

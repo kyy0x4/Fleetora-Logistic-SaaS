@@ -10,6 +10,7 @@ import { SelectMenu, type SelectOption } from '@/components/ui/select-menu'
 import type { AlertLogTone } from '@/components/ui/alert-log'
 import type { FleetVehicle } from '@/components/fleet-map'
 import { EcoDrivingPage } from '@/components/dashboard/eco-driving-page'
+import { PlanningPage } from '@/components/dashboard/planning-page'
 
 const FleetMap = React.lazy(() => import('@/components/fleet-map').then(({ FleetMap: Map }) => ({ default: Map })))
 
@@ -1021,6 +1022,7 @@ export function FleetoraScreen({ name, onNavigate, onNotify }: Props) {
   if (name === 'Input Tenko') return <TenkoForm onNotify={onNotify} />
   if (name === 'Dashboard Tenko') return <TenkoDashboard onNavigate={onNavigate} onNotify={onNotify} />
   if (name === 'Eco Driving') return <EcoDrivingPage onNavigate={onNavigate} onNotify={onNotify} />
+  if (name === 'Planning Operasional') return <PlanningPage onNavigate={onNavigate} onNotify={onNotify} />
   if (name === 'Leadtime' || name === 'Emisi CO₂') return <Analytics name={name} />
   if (name === 'Standar Leadtime' || name === 'Template Checksheet' || name === 'Pengguna & Role' || name === 'Pengaturan') {
     return <SettingsView name={name} onNotify={onNotify} />
