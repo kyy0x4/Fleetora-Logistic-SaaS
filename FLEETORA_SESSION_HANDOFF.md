@@ -2,7 +2,7 @@
 
 Updated: 2026-12-15
 Branch: `Experiment`
-Last pushed commit: sesi perbaikan In PDC Leadtime per area (16 Des, lihat §7)
+Last pushed commit: sesi favicon Kline (16 Des, lihat §7)
 Status: semua pekerjaan sesi ini ter-commit & ter-push ke `origin/Experiment` pada commit yang memperbarui dokumen ini. Working tree bersih kecuali `.github/skills/skill-inspector/` untracked lama.
 
 > Baca dokumen ini sebelum melanjutkan pekerjaan. Selalu verifikasi kondisi kode & database saat ini — dokumen bisa tertinggal dari implementasi.
@@ -146,6 +146,9 @@ Menu **Monitoring → Planning Operasional** (baru). Sumber data: tabel `trips` 
 - Laporan user: In PDC strip "-" di beberapa bulan. Investigasi DB membuktikan **bukan data hilang** untuk sebagian besar area: template JSON per area memakai nama kunci berbeda — NGORO/SUMATERA memakai `PLAN`/`Actual`/`IN PDC`, PADANG memakai `Plan Keluar Pool`/`Actual Keluar Pool`/`Plan Tiba PDC`/`Actual Tiba PDC`, KALIMANTAN memakai `IN PDC` dengan nilai datetime `DD/MM/YYYY HH:MM` (PADANG juga `DD Mon YYYY HH:MM` Indonesia) yang ditolak `fleetora_parse_time`. View `fleetora_lt_parsed` diperbaiki: parser menerima suffix jam di akhir teks datetime, dan ekstraksi tiap proses memakai COALESCE varian kunci di atas (termasuk `Plan Unloading` untuk SINGLE CARRIER/DOUBLE DECK). Sudah diterapkan ke Supabase (file utuh dijalankan ulang) — hasil: NGORO In PDC 0→1068/1075, KALIMANTAN 381/381, PADANG 132/132 (plan-nya tetap kosong karena template itu tidak punya `Selisih Waktu In PDC`); RPC proses NGORO kini mengevaluasi IN_PDC (98 trip periode berjalan).
 - Yang **memang tidak ada datanya** (strip tetap benar): SULAWESI (template 96 baris tidak punya field In PDC/Tiba PDC sama sekali), plan In PDC area tanpa kunci Selisih (PADANG/SUMATERA/KALIMANTAN/SINGLE CARRIER — plan diturunkan dari selisih), delivery plan SUMATERA, outpool aktual ADM (hanya Estimasi yang dicatat), dan `Plan (Back To Pool)` NGORO yang nilainya placeholder `00:00` (sengaja tidak diparsing agar tidak menjadi rencana palsu tengah malam). TMMIN lama juga sebagian tanpa Selisih sehingga plan In PDC kosong di baris lama — keterbatasan turunan lama, bukan regresi.
 
+### 2.21 Favicon tab dari Kline Logo (16 Des)
+- Ikon tab web diganti ke logo K merah dari `Example/Kline Logo.png` (file user, tidak ter-commit): versi web `public/favicon-kline.png` (256px) + `public/favicon.ico`16/32/48) dipasang di `index.html` (termasuk apple-touch-icon); file lama `favicon-logo1.webp` dihapus dari `public/`.
+
 ## 3. Mode Data: Vercel + Supabase Langsung (keputusan 15 Des 2026)
 
 Dipilih karena belum ada budget VPS: **tidak ada server yang harus jalan terus**. Frontend query Supabase langsung; anon key memang publishable, keamanan dijaga RLS.
@@ -202,13 +205,13 @@ Frontend **tidak lagi memanggilnya** di mode Supabase langsung. Kode dipertahank
 | `apps/web/src/lib/supabase.ts` | Client Supabase dari env frontend |
 | `supabase/fleetora-views.sql` | Sumber kebenaran semua objek DB fleetora_* (view + RPC eco/planning/leadtime/journal; idempoten, sudah dijalankan ke Supabase) |
 | `apps/api/src/dashboard/*`, `src/database/*` | Endpoint NestJS dormant (SQL sama dengan RPC) |
-| `apps/web/public/logo-kline.png`, `favicon-logo1.webp` | Logo topbar & ikon tab dari `assets/images/` |
+| `apps/web/public/logo-kline.png`, `favicon-kline.png`/`favicon.ico` | Logo topbar dari `assets/images/`; ikon tab dari `Example/Kline Logo.png` (§2.21) |
 | `MD/PRD.md`, `MD/01-product/*`, `MD/04-data/schema.md` | PRD & domain rules awal (sebagian sudah dilampaui implementasi Supabase direct) |
 
 ## 7. Status Git & Verifikasi
 
 - Branch `Experiment`, remote `origin` (github.com/kyy0x4/Fleetora-Logistic-SaaS).
-- Terakhir push: commit sesi §2.20 ini (16 Des); sebelumnya `98ae556` (footer putih + logo tanpa wadah), `1fdd2c0` (landing &amp; login glass + search tabel), `5166e83` (koreksi geser dropdown + landing glass + login referensi), `7ed98c5` (login split + demo murni + filter), `17a0e60` (landing diperluas + login glass + scrollbar), `56fe0d3` (landing referensi + uninstall skill), `d8da28d` (landing page), `6638301` (fade stagger Leadtime), `5fb1c12` (koreksi §2.12), `534e8b8` (logout/logo/profil/chart), `e3edf47` (redesign login), `b6c32ab` (Dashboard data asli), `d099d48` (Leadtime/Journal/Router/Login), `87f96aa` (animasi semua halaman) dan `a29c46c` (Planning full-fill + cross-filter).
+- Terakhir push: commit sesi §2.21 favicon ini (16 Des); sebelumnya `7cffe4d` (perbaikan In PDC per area), `98ae556` (footer putih + logo tanpa wadah), `1fdd2c0` (landing &amp; login glass + search tabel), `5166e83` (koreksi geser dropdown + landing glass + login referensi), `7ed98c5` (login split + demo murni + filter), `17a0e60` (landing diperluas + login glass + scrollbar), `56fe0d3` (landing referensi + uninstall skill), `d8da28d` (landing page), `6638301` (fade stagger Leadtime), `5fb1c12` (koreksi §2.12), `534e8b8` (logout/logo/profil/chart), `e3edf47` (redesign login), `b6c32ab` (Dashboard data asli), `d099d48` (Leadtime/Journal/Router/Login), `87f96aa` (animasi semua halaman) dan `a29c46c` (Planning full-fill + cross-filter).
 - Sudah ter-push semua pekerjaan 15 Des: overscroll fix + skeleton, shadcn date picker, Planning Operasional, chart full-fill + cross-filter, fix date picker portal, animasi semua halaman (`Reveal`), halaman Leadtime & Journal Trip (data asli + revisi: advance/on-time/delay, cross-filter dua arah, fleet planning progress, tren status, preset tanggal, foto driver), React Router + lazy routes, login Supabase Auth, shadcn Select, dashboard panel Leadtime data asli, penguncian privilege view fleetora_* (SELECT-only), dashboard utama data asli (metrik atas + delta leadtime, command bar tanggal/keterlambatan, panel Riwayat checkpoint asli, kartu driver berfoto, tabel Aktivitas Trip/Eco/Tenko + RPC `fleetora_dashboard_*`), redesign login anti-ai-slop (skill terpasang di `.github/skills/anti-ai-slop-skills/`, poster data live + state form lengkap), perbaikan logout mode demo, logo dan poster login bertema, halaman Profil, chart Leadtime dashboard batang tertumpuk + fade bar seragam (§2.11) — lalu koreksi §2.12: skill anti-ai-slop tidak dipakai lagi, login kembali kartu terpusat, logo asli tanpa varian, logout hanya di dropdown profil, teks panel Leadtime dirapikan, segmen bar beranimasi tumbuh.
 - Rencana lanjutan yang disepakati: fokus kembangkan SaaS ini dulu; trial ingestion GPS 2–5 armada via Supabase (aman di skala itu, anon + RLS existing) sebelum evaluasi perangkat/arsitektur produksi yang lebih besar.
 - `.env*` lokal dan `.env.local` tidak pernah ter-commit (ter-ignore). `assets/.DS_Store` ter-ignore. Folder `.github/skills/skill-inspector/` untracked dari sebelum sesi ini — bukan bagian pekerjaan, biarkan kecuali ingin dibersihkan.
