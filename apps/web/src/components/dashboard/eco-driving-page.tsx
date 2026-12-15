@@ -10,6 +10,7 @@ import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Reveal } from '@/components/ui/reveal'
+import { DriverAvatar } from '@/components/ui/driver-avatar'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AlertLogTone } from '@/components/ui/alert-log'
@@ -379,7 +380,10 @@ function TopDriversCard({
                   {i + 1}
                 </span>
                 <span className="fleetora-eco-rank-main">
-                  <b>{driver.driver}</b>
+                  <b style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <DriverAvatar url={driver.avatar_url} name={driver.driver} size={26} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{driver.driver}</span>
+                  </b>
                   <small>{driver.plate || '—'}{mode === 'violators' && driver.kritis > 0 ? ` · ${driver.kritis} kritis` : ''}</small>
                   {mode === 'violators' && (
                     <Progress

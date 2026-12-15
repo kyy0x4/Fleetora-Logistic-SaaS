@@ -7,7 +7,15 @@ import {
   ecoTopDriversDemo,
   ecoTrendDemo,
   ecoViolationsData,
-  leadtimeTrendData,
+  computeLtProcessesDemo,
+  computeLtReasonsDemo,
+  computeLtTrendDemo,
+  filterLtTripsDemo,
+  journalTripsDemo,
+  LT_AREAS_DEMO,
+  leadtimeTripsDemo,
+  computeLtFleetPlanningDemo,
+  groupJournalVehiclesDemo,
   planningHourlyDemo,
   planningKpiDemo,
   planningRitaseDemo,
@@ -23,8 +31,15 @@ import {
   type EcoSeverity,
   type EcoTrendPoint,
   type EcoViolation,
+  type JournalTripRow,
+  type LeadtimeDailyPoint,
   type LeadtimePoint,
   type LeadtimeRangeKey,
+  type JournalVehicleRow,
+  type LtFleetPlanningRow,
+  type LtProcessRow,
+  type LtReasonRow,
+  type LtTripRow,
   type PlanningKpi,
   type PlanningTrendPoint,
   type PlanningTripRow,
@@ -51,11 +66,6 @@ function dateParts(iso: string) {
 function formatDayLabel(iso: string): string {
   const p = dateParts(iso)
   return `${WEEKDAY_ABBR_ID[p.weekday]}, ${String(p.day).padStart(2, '0')} ${MONTH_ABBR_ID[p.month - 1]}`
-}
-
-function formatMonthLabel(iso: string): string {
-  const p = dateParts(iso)
-  return `${MONTH_ABBR_ID[p.month - 1]} ${p.year}`
 }
 
 function formatShortDateLabel(iso: string): string {
@@ -135,45 +145,30 @@ const PARSED_COLUMNS = 'id,category,severity,driver,plate,lokasi,detail,waktu,d'
 
 /** Tren leadtime dashboard dari RPC Supabase; fallback demo bila belum terhubung. */
 export function useLeadtimeTrend(range: LeadtimeRangeKey): { points: LeadtimePoint[]; live: boolean; loading: boolean } {
-  const [points, setPoints] = React.useState<LeadtimePoint[]>(leadtimeTrendData[range])
-  const [live, setLive] = React.useState(false)
-  const [loading, setLoading] = React.useState(!!supabase)
-
-  React.useEffect(() => {
-    let cancelled = false
-    if (!supabase) {
-      setPoints(leadtimeTrendData[range])
-      setLive(false)
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    supabase
-      .rpc('fleetora_leadtime_trend', { p_range: range })
-      .then(({ data, error }) => {
-        if (cancelled) return
-        setLoading(false)
-        if (error || !data?.length) {
-          setPoints(leadtimeTrendData[range])
-          setLive(false)
-          return
+  const daysMap: Record<LeadtimeRangeKey, number> = { '7hari': 7, '30hari': 30, kuartal: 90 }
+  const days = daysMap[range]
+  const endDate = new Date()
+  const endIso = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}-${String(endDate.getDate()).padStart(2, '0')}`
+  const startDate = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() - (days - 1))
+  const startIso = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`
+  const { rows, live, loading } = useLtRows<LeadtimeDailyPoint>(
+    'fleetora_lt_trend',
+    { p_start: startIso, p_end: endIso, p_area: null, p_process: 'DELIVERY' },
+    () => computeLtTrendDemo(filterLtTripsDemo(startIso, endIso, 'semua'), startIso, endIso, 'DELIVERY'),
+  )
+  const points = React.useMemo<LeadtimePoint[]>(
+    () =>
+      rows.map((row) => {
+        const evaluated = row.ontime_count + row.advance_count + row.delay_count
+        return {
+          label: formatDayLabel(row.bucket),
+          ontime: evaluated > 0 ? Math.round(((row.ontime_count + row.advance_count) / evaluated) * 1000) / 10 : 0,
+          delay: row.delay_count,
+          trips: row.trips,
         }
-        const rows = data as { bucket: string; ontime_count: number; delay_count: number; trips: number }[]
-        setPoints(
-          rows.map((row) => ({
-            label: range === 'kuartal' ? formatMonthLabel(row.bucket) : formatDayLabel(row.bucket),
-            ontime: row.trips > 0 ? Math.round((row.ontime_count / row.trips) * 1000) / 10 : 0,
-            delay: row.delay_count,
-            trips: row.trips,
-          })),
-        )
-        setLive(true)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [range])
-
+      }),
+    [rows],
+  )
   return { points, live, loading }
 }
 
@@ -1070,4 +1065,385 @@ export function usePlanningTrips(filters: PlanningFilters): {
   }, [fetchPage, loading, rows.length, total])
 
   return { rows, total, live, loading, loadMore }
+}
+
+/* ------------------------------------------------------------------ */
+/* Leadtime page (tabel leadtimes via fleetora_lt_*)                   */
+/* ------------------------------------------------------------------ */
+
+export interface LeadtimePageFilters {
+  start?: string
+  end?: string
+  area?: string
+  /** Cross-filter proses: hanya trip delay pada proses ini (tabel detail). */
+  process?: string
+  /** Cross-filter reason delay dari chart Reason Delay. */
+  reason?: string
+}
+
+function ltRpcParams(filters: LeadtimePageFilters) {
+  return {
+    p_start: filters.start ?? null,
+    p_end: filters.end ?? null,
+    p_area: nullIfSemua(filters.area),
+  }
+}
+
+function useLtRows<T>(
+  rpcName: string,
+  params: Record<string, unknown>,
+  demo: () => T[],
+): { rows: T[]; live: boolean; loading: boolean } {
+  const [rows, setRows] = React.useState<T[]>(() => demo())
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(params)
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!supabase) {
+      setRows(demo())
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase.rpc(rpcName, params).then(({ data, error }) => {
+      if (cancelled) return
+      setLoading(false)
+      if (error) {
+        setRows(demo())
+        setLive(false)
+        return
+      }
+      setRows((data ?? []) as T[])
+      setLive(true)
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { rows, live, loading }
+}
+
+export function useLeadtimeProcesses(filters: LeadtimePageFilters) {
+  return useLtRows<LtProcessRow>('fleetora_lt_processes', ltRpcParams(filters), () =>
+    computeLtProcessesDemo(filterLtTripsDemo(filters.start ?? '', filters.end ?? '', filters.area ?? 'semua')),
+  )
+}
+
+export function useLeadtimeReasons(filters: LeadtimePageFilters) {
+  return useLtRows<LtReasonRow>('fleetora_lt_reasons', ltRpcParams(filters), () =>
+    computeLtReasonsDemo(filterLtTripsDemo(filters.start ?? '', filters.end ?? '', filters.area ?? 'semua')),
+  )
+}
+
+export function useLeadtimeDailyTrend(filters: LeadtimePageFilters) {
+  const demo = () =>
+    computeLtTrendDemo(
+      filterLtTripsDemo(filters.start ?? '', filters.end ?? '', filters.area ?? 'semua'),
+      filters.start ?? '',
+      filters.end ?? '',
+      filters.process,
+    )
+  const { rows, live, loading } = useLtRows<LeadtimeDailyPoint>(
+    'fleetora_lt_trend',
+    {
+      ...ltRpcParams(filters),
+      p_process: filters.process && filters.process !== 'semua' ? filters.process : null,
+    },
+    demo,
+  )
+  const points = React.useMemo<LeadtimeDailyPoint[]>(
+    () => rows.map((r) => ({ ...r, label: r.label ? r.label : formatShortDateLabel(r.bucket) })),
+    [rows],
+  )
+  return { points, live, loading }
+}
+
+/** Tabel detail leadtime dengan pagination (load more). */
+export function useLeadtimeTrips(filters: LeadtimePageFilters): {
+  rows: LtTripRow[]
+  total: number
+  live: boolean
+  loading: boolean
+  loadMore: () => void
+} {
+  const pageSize = 10
+  const [rows, setRows] = React.useState<LtTripRow[]>([])
+  const [total, setTotal] = React.useState(0)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(false)
+  const filtersRef = React.useRef(filters)
+  filtersRef.current = filters
+  const key = JSON.stringify(filters)
+
+  const applyDemoFallback = React.useCallback((offset: number, append: boolean) => {
+    const f = filtersRef.current
+    const processDev: Record<string, keyof LtTripRow> = {
+      OUTPOOL: 'dev_outpool',
+      IN_PDC: 'dev_inpdc',
+      DELIVERY: 'dev_delivery',
+      BACKTOPOOL: 'dev_btp',
+    }
+    const filteredAll = filterLtTripsDemo(f.start ?? '', f.end ?? '', f.area ?? 'semua')
+    const processKey = f.process && f.process !== 'semua' ? f.process : null
+    const reasonField: Record<string, keyof LtTripRow> = {
+      OUTPOOL: 'rd_outpool',
+      IN_PDC: 'rd_inpdc',
+      DELIVERY: 'rd_delivery',
+      BACKTOPOOL: 'rd_btp',
+    }
+    const afterProcess =
+      processKey && processDev[processKey]
+        ? filteredAll.filter((r) => ((r[processDev[processKey]] as number | null) ?? -999) > 15)
+        : filteredAll
+    const filtered = f.reason
+      ? afterProcess.filter((r) =>
+          processKey && reasonField[processKey]
+            ? r[reasonField[processKey]] === f.reason
+            : r.rd_outpool === f.reason || r.rd_inpdc === f.reason || r.rd_delivery === f.reason || r.rd_btp === f.reason,
+        )
+      : afterProcess
+    setRows((prev) => (append ? [...prev, ...filtered.slice(offset, offset + pageSize)] : filtered.slice(0, pageSize)))
+    setTotal(filtered.length)
+    setLive(false)
+  }, [])
+
+  const fetchPage = React.useCallback(
+    async (offset: number, append: boolean) => {
+      setLoading(true)
+      try {
+        if (!supabase) {
+          applyDemoFallback(offset, append)
+          return
+        }
+        const f = filtersRef.current
+        const { data, error } = await supabase.rpc('fleetora_lt_trips', {
+          ...ltRpcParams(f),
+          p_process: f.process && f.process !== 'semua' ? f.process : null,
+          p_reason: f.reason && f.reason !== 'semua' ? f.reason : null,
+          p_limit: pageSize,
+          p_offset: offset,
+        })
+        if (error) throw error
+        const mapped = (data ?? []) as LtTripRow[]
+        setRows((prev) => (append ? [...prev, ...mapped] : mapped))
+        setTotal(mapped[0]?.total_count ?? (append ? rows.length + mapped.length : mapped.length))
+        setLive(true)
+      } catch {
+        applyDemoFallback(offset, append)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [applyDemoFallback, rows.length],
+  )
+
+  React.useEffect(() => {
+    void fetchPage(0, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  const loadMore = React.useCallback(() => {
+    if (loading || rows.length >= total) return
+    void fetchPage(rows.length, true)
+  }, [fetchPage, loading, rows.length, total])
+
+  return { rows, total, live, loading, loadMore }
+}
+
+export function useLeadtimeAreas(): { value: string; label: string; hint?: string }[] {
+  const demoOptions = LT_AREAS_DEMO.map((a) => ({
+    value: a,
+    label: a,
+    hint: `${leadtimeTripsDemo.filter((r) => r.area === a).length} trip demo`,
+  }))
+  const [options, setOptions] = React.useState(demoOptions)
+  React.useEffect(() => {
+    if (!supabase) return
+    let cancelled = false
+    supabase
+      .from('fleetora_lt_areas')
+      .select('value,count')
+      .order('count', { ascending: false })
+      .limit(60)
+      .then(({ data, error }) => {
+        if (cancelled || error || !data?.length) return
+        setOptions(
+          (data as EcoFilterOption[]).map((o) => ({
+            value: o.value,
+            label: o.value,
+            hint: `${o.count.toLocaleString('id-ID')} trip`,
+          })),
+        )
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return options
+}
+
+/* ------------------------------------------------------------------ */
+/* Journal Trip (tabel trips via fleetora_journal_trips)               */
+/* ------------------------------------------------------------------ */
+
+export interface JournalFilters {
+  start?: string
+  end?: string
+  shift?: string
+  area?: string
+  ritase?: string
+  armada?: string
+  driver?: string
+  /** Demo-only: cocokkan nama driver (RPC memakai uuid). */
+  driverName?: string
+}
+
+export function useLeadtimeFleetPlanning(filters: LeadtimePageFilters) {
+  return useLtRows<LtFleetPlanningRow>('fleetora_lt_fleet_planning', ltRpcParams(filters), () =>
+    computeLtFleetPlanningDemo(filterLtTripsDemo(filters.start ?? '', filters.end ?? '', filters.area ?? 'semua')),
+  )
+}
+
+function filterJournalDemo(filters: JournalFilters): JournalTripRow[] {
+  return journalTripsDemo().filter((r) => {
+    if (filters.start && r.tanggal < filters.start) return false
+    if (filters.end && r.tanggal > filters.end) return false
+    if (filters.shift && filters.shift !== 'semua' && r.shift !== filters.shift) return false
+    if (filters.area && filters.area !== 'semua' && r.area !== filters.area) return false
+    if (filters.ritase && filters.ritase !== 'semua' && r.ritase !== filters.ritase) return false
+    if (filters.armada && filters.armada !== 'semua' && r.nopol !== filters.armada) return false
+    if (filters.driverName && r.driver !== filters.driverName) return false
+    return true
+  })
+}
+
+export function useJournalVehicles(filters: JournalFilters) {
+  const base: JournalFilters = { start: filters.start, end: filters.end, shift: filters.shift, area: filters.area, ritase: filters.ritase }
+  return useLtRows<JournalVehicleRow>(
+    'fleetora_journal_vehicles',
+    {
+      p_start: base.start ?? null,
+      p_end: base.end ?? null,
+      p_shift: nullIfSemua(base.shift),
+      p_area: nullIfSemua(base.area),
+      p_ritase: nullIfSemua(base.ritase),
+    },
+    () => groupJournalVehiclesDemo(filterJournalDemo(base)),
+  )
+}
+
+export function useJournalTrips(filters: JournalFilters): {
+  rows: JournalTripRow[]
+  total: number
+  live: boolean
+  loading: boolean
+} {
+  const demoRows = () => filterJournalDemo(filters)
+  const [rows, setRows] = React.useState<JournalTripRow[]>(() => demoRows())
+  const [total, setTotal] = React.useState(0)
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(!!supabase)
+  const key = JSON.stringify(filters)
+
+  React.useEffect(() => {
+    const f = filters
+    let cancelled = false
+    if (!supabase) {
+      const filtered = filterJournalDemo(f)
+      setRows(filtered.slice(0, 200))
+      setTotal(filtered.length)
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    supabase
+      .rpc('fleetora_journal_trips', {
+        p_start: f.start ?? null,
+        p_end: f.end ?? null,
+        p_shift: nullIfSemua(f.shift),
+        p_area: nullIfSemua(f.area),
+        p_ritase: nullIfSemua(f.ritase),
+        p_armada: nullIfSemua(f.armada),
+        p_driver: f.driver && f.driver !== 'semua' ? f.driver : null,
+        p_limit: 200,
+      })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error) {
+          const filtered = filterJournalDemo(f)
+          setRows(filtered.slice(0, 200))
+          setTotal(filtered.length)
+          setLive(false)
+          return
+        }
+        const mapped = (data ?? []) as JournalTripRow[]
+        setRows(mapped)
+        setTotal(mapped[0]?.total_count ?? mapped.length)
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { rows, total, live, loading }
+}
+
+export interface JournalOptions {
+  areas: { value: string; label: string; hint?: string }[]
+  shifts: { value: string; label: string; hint?: string }[]
+  ritases: { value: string; label: string; hint?: string }[]
+}
+
+export function useJournalOptions(): JournalOptions {
+  const demo = React.useMemo<JournalOptions>(() => {
+    const all = journalTripsDemo()
+    const countBy = (get: (r: JournalTripRow) => string) => {
+      const m = new Map<string, number>()
+      for (const r of all) m.set(get(r), (m.get(get(r)) ?? 0) + 1)
+      return [...m.entries()].map(([value, count]) => ({ value, label: value, hint: `${count} trip demo` }))
+    }
+    return {
+      areas: countBy((r) => r.area),
+      shifts: countBy((r) => r.shift),
+      ritases: countBy((r) => r.ritase),
+    }
+  }, [])
+  const [options, setOptions] = React.useState<JournalOptions>(demo)
+  React.useEffect(() => {
+    if (!supabase) return
+    let cancelled = false
+    void Promise.all([
+      supabase.from('fleetora_journal_areas').select('value,count').order('count', { ascending: false }).limit(60),
+      supabase.from('fleetora_journal_shifts').select('value,count').order('count', { ascending: false }).limit(10),
+      supabase.from('fleetora_planning_ritase_options').select('value,count').order('count', { ascending: false }).limit(30),
+    ]).then(([areaRes, shiftRes, ritaseRes]) => {
+      if (cancelled) return
+      const toOpts = (res: { data: unknown; error: unknown }) =>
+        !res.error && Array.isArray(res.data) && res.data.length
+          ? (res.data as EcoFilterOption[]).map((o) => ({
+              value: o.value,
+              label: o.value,
+              hint: `${o.count.toLocaleString('id-ID')} trip`,
+            }))
+          : null
+      setOptions((prev) => ({
+        areas: toOpts(areaRes) ?? prev.areas,
+        shifts: toOpts(shiftRes) ?? prev.shifts,
+        ritases: toOpts(ritaseRes) ?? prev.ritases,
+      }))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return options
 }

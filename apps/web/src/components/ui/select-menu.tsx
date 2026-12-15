@@ -1,11 +1,11 @@
-import * as React from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 
 export type SelectOption = {
   value: string
   label: string
   hint?: string
+  disabled?: boolean
 }
 
 type SelectMenuProps = {
@@ -13,110 +13,42 @@ type SelectMenuProps = {
   onChange: (value: string) => void
   options: (string | SelectOption)[]
   placeholder?: string
+  /** Varian ukuran kini diteruskan ke SelectTrigger shadcn. */
+  size?: 'sm' | 'md'
   ariaLabel: string
   className?: string
   triggerClassName?: string
-  size?: 'sm' | 'md'
 }
 
+/** Dropdown berbasis shadcn/ui Select (Radix) dengan API opsi {value,label,hint} lama. */
 export function SelectMenu({
   value,
   onChange,
   options,
   placeholder = 'Pilih...',
+  size = 'sm',
   ariaLabel,
   className,
   triggerClassName,
-  size = 'sm',
 }: SelectMenuProps) {
-  const [open, setOpen] = React.useState(false)
-  const rootRef = React.useRef<HTMLDivElement>(null)
-
-  const normalizedOptions: SelectOption[] = React.useMemo(
-    () =>
-      options.map((option) =>
-        typeof option === 'string' ? { value: option, label: option } : option,
-      ),
-    [options],
-  )
-
-  const selected = normalizedOptions.find((option) => option.value === value)
-
-  React.useEffect(() => {
-    if (!open) return
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
-        setOpen(false)
-      }
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false)
-      }
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open])
-
+  const normalized: SelectOption[] = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o))
   return (
-    <div ref={rootRef} className={cn('fleetora-select-root', className)}>
-      <button
-        type="button"
-        aria-label={ariaLabel}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-        className={cn(
-          'fleetora-select-trigger',
-          size === 'md' ? 'is-md' : 'is-sm',
-          open && 'is-open',
-          triggerClassName,
-        )}
-      >
-        <span className={cn('fleetora-select-value', !selected && 'is-placeholder')}>
-          {selected ? selected.label : placeholder}
-        </span>
-        <ChevronDown
-          size={13}
-          aria-hidden="true"
-          className={cn('fleetora-select-chevron', open && 'is-open')}
-        />
-      </button>
-
-      {open && (
-        <div className="fleetora-select-popover" role="listbox" aria-label={ariaLabel}>
-          {normalizedOptions.map((option) => {
-            const isSelected = option.value === value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onClick={() => {
-                  onChange(option.value)
-                  setOpen(false)
-                }}
-                className={cn('fleetora-select-option', isSelected && 'is-selected')}
-              >
-                <span className="fleetora-select-option-dot" aria-hidden="true" />
-                <span className="fleetora-select-option-copy">
-                  <span>{option.label}</span>
-                  {option.hint && <small>{option.hint}</small>}
-                </span>
-                {isSelected && <Check size={13} aria-hidden="true" className="fleetora-select-check" />}
-              </button>
-            )
-          })}
-        </div>
-      )}
+    <div className={cn('fleetora-select-root', className)}>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger aria-label={ariaLabel} size={size === 'md' ? 'default' : 'sm'} className={triggerClassName}>
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {normalized.map((option) => (
+            <SelectItem key={option.value} value={option.value} textValue={option.label} disabled={option.disabled}>
+              <span className="flex w-full items-center justify-between gap-4">
+                <span className="truncate">{option.label}</span>
+                {option.hint && <span className="shrink-0 text-[10px] text-[var(--text-soft)]">{option.hint}</span>}
+              </span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   )
 }

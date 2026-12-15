@@ -177,6 +177,7 @@ $$;
 -- ---------------------------------------------------------------------------
 -- RPC: ranking driver (violators terbanyak | safest nol pelanggaran)
 -- ---------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.fleetora_eco_top_drivers(text, date, date, int, text, text, text, int);
 CREATE OR REPLACE FUNCTION public.fleetora_eco_top_drivers(
   p_mode text DEFAULT 'violators',
   p_start date DEFAULT NULL,
@@ -187,7 +188,7 @@ CREATE OR REPLACE FUNCTION public.fleetora_eco_top_drivers(
   p_category text DEFAULT 'semua',
   p_limit int DEFAULT 10
 )
-RETURNS TABLE(driver text, plate text, violations int, kritis int, score int)
+RETURNS TABLE(driver text, plate text, violations int, kritis int, score int, avatar_url text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   v_start date;
@@ -213,7 +214,7 @@ BEGIN
 
   IF p_mode = 'safest' THEN
     RETURN QUERY
-    SELECT drv.name::text, coalesce(drv.no_polisi, '')::text, count(p.id)::int, 0, 0
+    SELECT drv.name::text, coalesce(drv.no_polisi, '')::text, count(p.id)::int, 0, 0, coalesce(drv.avatar_url, drv.coaching_photo_url)::text
     FROM public.drivers drv
     LEFT JOIN public.fleetora_eco_parsed p ON p.driver_id = drv.id
       AND p.d BETWEEN v_start AND v_end
@@ -239,7 +240,8 @@ BEGIN
       mode() WITHIN GROUP (ORDER BY s.plate)::text,
       count(*)::int,
       count(*) FILTER (WHERE s.severity = 'KRITIS')::int,
-      sum(s.score_base + (CASE WHEN s.severity = 'KRITIS' THEN 1 ELSE 0 END))::int
+      sum(s.score_base + (CASE WHEN s.severity = 'KRITIS' THEN 1 ELSE 0 END))::int,
+      (SELECT coalesce(d2.avatar_url, d2.coaching_photo_url)::text FROM public.drivers d2 WHERE upper(d2.name) = upper(s.driver) LIMIT 1)
     FROM scored s
     WHERE s.d BETWEEN v_start AND v_end AND s.driver <> ''
       AND (p_customer IS NULL OR s.customer = p_customer)
@@ -692,6 +694,7 @@ BEGIN
     t.tanggal,
     coalesce(t.no_polisi, '')::text,
     coalesce(d.name, '')::text,
+    t.driver_id,
     coalesce(t.shift, '')::text,
     coalesce(t.ritase_no, '')::text,
     coalesce(t.pdc_bongkar, '')::text,
@@ -733,3 +736,459 @@ GRANT EXECUTE ON FUNCTION public.fleetora_planning_hourly(date, date, int, text,
 GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_armada(date, date, int, text, uuid, text, text, text, int, int) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_drivers(date, date, int, text, uuid, text, text, text, int, int) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_planning_trips(date, date, int, text, uuid, text, text, text, int, int, int) TO anon, authenticated;
+
+-- ===========================================================================
+-- Leadtime page (tabel leadtimes: checkpoints/status_info JSONB ternormalisasi)
+-- & Journal Trip (tabel trips)
+-- ===========================================================================
+
+-- Parser jam "HH:MM(:SS)" dari JSONB; teks lain -> NULL.
+CREATE OR REPLACE FUNCTION public.fleetora_parse_time(p_text text)
+RETURNS time LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE v text := nullif(btrim(coalesce(p_text, '')), '');
+BEGIN
+  IF v IS NULL OR v !~ '^\d{1,2}:\d{2}(:\d{2})?$' THEN RETURN NULL; END IF;
+  BEGIN RETURN v::time; EXCEPTION WHEN OTHERS THEN RETURN NULL; END;
+END;
+$$;
+
+-- Deviasi aktual-plan dalam menit dengan wrap tengah malam (rentang -720..719).
+CREATE OR REPLACE FUNCTION public.fleetora_dev_minutes(p_plan time, p_actual time)
+RETURNS int LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE
+  v_plan int; v_actual int; v_dev int;
+BEGIN
+  IF p_plan IS NULL OR p_actual IS NULL THEN RETURN NULL; END IF;
+  v_plan := (extract(hour FROM p_plan) * 60 + extract(minute FROM p_plan))::int;
+  v_actual := (extract(hour FROM p_actual) * 60 + extract(minute FROM p_actual))::int;
+  v_dev := ((v_actual - v_plan + 1440) % 1440);
+  IF v_dev >= 720 THEN v_dev := v_dev - 1440; END IF;
+  RETURN v_dev;
+END;
+$$;
+
+-- Normalisasi satu baris leadtimes -> kolom proses. Nama kunci JSON berbeda
+-- per area/template, jadi setiap proses memakai COALESCE atas variannya.
+-- Plan In PDC tidak ada sebagai kolom: diturunkan dari aktual - selisih.
+CREATE OR REPLACE VIEW public.fleetora_lt_parsed AS
+WITH base AS (
+  SELECT
+    l.id,
+    l.tanggal,
+    l.area,
+    coalesce(l.no_polisi, '') AS nopol,
+    coalesce(l.driver, '') AS driver,
+    coalesce(l.shift, '') AS shift,
+    coalesce(nullif(l.checkpoints->>'Ritase ke', ''), coalesce(l.ritase_ke, '')) AS ritase,
+    coalesce(l.checkpoints->>'PDC Muat', '') AS pdc_muat,
+    coalesce(l.checkpoints->>'PDC Bongkar', '') AS pdc_bongkar,
+    public.fleetora_parse_time(l.checkpoints->>'Plan DCCP') AS outpool_plan,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Actual OutPool', l.checkpoints->>'Actual Exit Pool')) AS outpool_actual,
+    public.fleetora_parse_time(l.checkpoints->>'In PDC') AS inpdc_actual,
+    CASE WHEN nullif(btrim(coalesce(l.checkpoints->>'Selisih Waktu In PDC', '')), '') ~ '^-?\d+$'
+              AND (l.checkpoints->>'Selisih Waktu In PDC')::int BETWEEN -720 AND 720
+         THEN (l.checkpoints->>'Selisih Waktu In PDC')::int END AS inpdc_selisih,
+    public.fleetora_parse_time(l.checkpoints->>'Out PDC') AS outpdc_actual,
+    public.fleetora_parse_time(l.checkpoints->>'Jam Loading') AS loading_actual,
+    public.fleetora_parse_time(l.checkpoints->>'Plan (Unloading)') AS delivery_plan,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Actual (Unloading)', l.checkpoints->>'Actual Unloading', l.checkpoints->>'Actual In Unloading', l.checkpoints->>'Jam Unloading')) AS delivery_actual,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Plan (BackToPool)', l.checkpoints->>'Plan BackToPool')) AS btp_plan,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Actual (BackToPool)', l.checkpoints->>'Actual BackToPool')) AS btp_actual,
+    coalesce(nullif(l.status_info->>'Evaluasi OutPool', ''), nullif(l.status_info->>'Evaluasi Keluar Pool', '')) AS eval_outpool,
+    nullif(btrim(coalesce(l.status_info->>'Evaluasi Kedatangan CC', '')), '') AS eval_delivery,
+    coalesce(nullif(l.status_info->>'STATUS LEADTIME BACK TO POOL', ''), nullif(l.status_info->>'Status Leadtime Back To Pool', ''), nullif(l.status_info->>'Status Leadtime BackToPool', ''), nullif(l.status_info->>'Status LeadTime BackToPool', '')) AS eval_btp,
+    nullif(btrim(coalesce(l.status_info->>'Reason Delay OutPool', '')), '') AS rd_outpool,
+    coalesce(nullif(btrim(coalesce(l.status_info->>'Reason Delay InPDC', '')), ''), nullif(btrim(coalesce(l.status_info->>'Reason Delay PDC', '')), '')) AS rd_inpdc,
+    nullif(btrim(coalesce(l.status_info->>'Reason Delay Delivery', '')), '') AS rd_delivery,
+    coalesce(nullif(btrim(coalesce(l.status_info->>'Reason Delay BackToPool', '')), ''), nullif(btrim(coalesce(l.status_info->>'Reason Delay Back To Pool', '')), '')) AS rd_btp,
+    coalesce(l.keterangan_umum, '') AS keterangan
+  FROM public.leadtimes l
+  WHERE l.tanggal >= DATE '2020-01-01'
+)
+SELECT *,
+  CASE WHEN inpdc_actual IS NOT NULL AND inpdc_selisih IS NOT NULL THEN
+    make_time(
+      ((((extract(hour FROM inpdc_actual) * 60 + extract(minute FROM inpdc_actual))::int - inpdc_selisih) % 1440 + 1440) % 1440) / 60,
+      ((((extract(hour FROM inpdc_actual) * 60 + extract(minute FROM inpdc_actual))::int - inpdc_selisih) % 1440 + 1440) % 1440) % 60,
+      0)
+  END AS inpdc_plan
+FROM base;
+
+GRANT SELECT ON public.fleetora_lt_parsed TO anon, authenticated;
+
+CREATE OR REPLACE VIEW public.fleetora_lt_areas AS
+SELECT area AS value, count(*)::int AS count
+FROM public.leadtimes
+WHERE tanggal >= DATE '2020-01-01'
+  AND area NOT IN ('PERF-TEST', 'RLS-TEST', 'RLS-TEST-X', 'X', 'ONTIME')
+GROUP BY 1;
+
+CREATE OR REPLACE VIEW public.fleetora_journal_areas AS
+SELECT area AS value, count(*)::int AS count
+FROM public.trips
+WHERE coalesce(area, '') <> ''
+GROUP BY 1;
+
+CREATE OR REPLACE VIEW public.fleetora_journal_shifts AS
+SELECT shift AS value, count(*)::int AS count
+FROM public.trips
+WHERE coalesce(shift, '') <> ''
+GROUP BY 1;
+
+GRANT SELECT ON public.fleetora_lt_areas, public.fleetora_journal_areas, public.fleetora_journal_shifts TO anon, authenticated;
+
+-- RPC: agregat per proses (Outpool, In PDC, Delivery, BackToPool)
+DROP FUNCTION IF EXISTS public.fleetora_lt_processes(date, date, text);
+CREATE OR REPLACE FUNCTION public.fleetora_lt_processes(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL
+)
+RETURNS TABLE(process text, planned int, actual_count int, evaluated int, ontime_count int, delay_count int, advance_count int,
+              avg_deviation numeric, median_deviation numeric, avg_plan_min int, avg_actual_min int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date;
+BEGIN
+  SELECT max(tanggal) INTO v_max FROM public.fleetora_lt_parsed;
+  v_start := coalesce(p_start, v_max - 29);
+  v_end := coalesce(p_end, v_max);
+  IF v_start > v_end THEN v_start := v_end; END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  WITH src AS (
+    SELECT * FROM public.fleetora_lt_parsed p
+    WHERE p.tanggal BETWEEN v_start AND v_end
+      AND (p_area IS NULL OR p.area = p_area)
+  ),
+  u AS (
+    SELECT 'OUTPOOL'::text AS process, outpool_plan AS plan_t, outpool_actual AS actual_t, eval_outpool AS eval FROM src
+    UNION ALL SELECT 'IN_PDC', inpdc_plan, inpdc_actual, NULL FROM src
+    UNION ALL SELECT 'DELIVERY', delivery_plan, delivery_actual, eval_delivery FROM src
+    UNION ALL SELECT 'BACKTOPOOL', btp_plan, btp_actual, eval_btp FROM src
+  )
+  SELECT u.process,
+    count(u.plan_t)::int,
+    count(u.actual_t)::int,
+    count(*) FILTER (WHERE u.plan_t IS NOT NULL AND u.actual_t IS NOT NULL)::int,
+    count(*) FILTER (WHERE u.plan_t IS NOT NULL AND u.actual_t IS NOT NULL
+      AND (u.eval IN ('OnTime', 'On Time')
+        OR (u.eval IS NULL AND public.fleetora_dev_minutes(u.plan_t, u.actual_t) BETWEEN -15 AND 15)))::int,
+    count(*) FILTER (WHERE u.plan_t IS NOT NULL AND u.actual_t IS NOT NULL
+      AND (u.eval = 'Delay'
+        OR (u.eval IS NULL AND public.fleetora_dev_minutes(u.plan_t, u.actual_t) > 15)))::int,
+    count(*) FILTER (WHERE u.plan_t IS NOT NULL AND u.actual_t IS NOT NULL
+      AND (u.eval = 'Advance'
+        OR (u.eval IS NULL AND public.fleetora_dev_minutes(u.plan_t, u.actual_t) < -15)))::int,
+    round(avg(public.fleetora_dev_minutes(u.plan_t, u.actual_t))::numeric, 1),
+    round((percentile_cont(0.5) WITHIN GROUP (ORDER BY public.fleetora_dev_minutes(u.plan_t, u.actual_t)))::numeric, 1),
+    round(avg(extract(hour FROM u.plan_t) * 60 + extract(minute FROM u.plan_t)))::int,
+    round(avg(extract(hour FROM u.actual_t) * 60 + extract(minute FROM u.actual_t)))::int
+  FROM u
+  GROUP BY u.process;
+END;
+$$;
+
+-- RPC: reason delay per proses (data long-format)
+CREATE OR REPLACE FUNCTION public.fleetora_lt_reasons(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL
+)
+RETURNS TABLE(process text, reason text, total int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date;
+BEGIN
+  SELECT max(tanggal) INTO v_max FROM public.fleetora_lt_parsed;
+  v_start := coalesce(p_start, v_max - 29);
+  v_end := coalesce(p_end, v_max);
+  IF v_start > v_end THEN v_start := v_end; END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  WITH src AS (
+    SELECT * FROM public.fleetora_lt_parsed p
+    WHERE p.tanggal BETWEEN v_start AND v_end
+      AND (p_area IS NULL OR p.area = p_area)
+  ),
+  u AS (
+    SELECT 'OUTPOOL'::text AS process, rd_outpool AS reason FROM src
+    UNION ALL SELECT 'IN_PDC', rd_inpdc FROM src
+    UNION ALL SELECT 'DELIVERY', rd_delivery FROM src
+    UNION ALL SELECT 'BACKTOPOOL', rd_btp FROM src
+  )
+  SELECT u.process, btrim(u.reason), count(*)::int
+  FROM u
+  WHERE coalesce(btrim(u.reason), '') <> ''
+  GROUP BY 1, 2
+  ORDER BY 1, 3 DESC;
+END;
+$$;
+
+-- RPC: tren harian per status (advance/ontime/delay) lintas semua proses atau satu proses
+DROP FUNCTION IF EXISTS public.fleetora_lt_trend(date, date, text);
+CREATE OR REPLACE FUNCTION public.fleetora_lt_trend(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL, p_process text DEFAULT NULL
+)
+RETURNS TABLE(bucket date, trips int, ontime_count int, advance_count int, delay_count int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date;
+BEGIN
+  SELECT max(tanggal) INTO v_max FROM public.fleetora_lt_parsed;
+  v_start := coalesce(p_start, v_max - 29);
+  v_end := coalesce(p_end, v_max);
+  IF v_start > v_end THEN v_start := v_end; END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  WITH days AS (SELECT generate_series(v_start, v_end, INTERVAL '1 day')::date AS d),
+  matched AS (
+    SELECT p.* FROM public.fleetora_lt_parsed p
+    WHERE p.tanggal BETWEEN v_start AND v_end
+      AND (p_area IS NULL OR p.area = p_area)
+  ),
+  u AS (
+    SELECT tanggal AS bucket,
+      public.fleetora_dev_minutes(outpool_plan, outpool_actual) AS dev, eval_outpool AS eval FROM matched WHERE p_process IS NULL OR p_process = 'OUTPOOL'
+    UNION ALL
+    SELECT tanggal, public.fleetora_dev_minutes(inpdc_plan, inpdc_actual), NULL FROM matched WHERE p_process IS NULL OR p_process = 'IN_PDC'
+    UNION ALL
+    SELECT tanggal, public.fleetora_dev_minutes(delivery_plan, delivery_actual), eval_delivery FROM matched WHERE p_process IS NULL OR p_process = 'DELIVERY'
+    UNION ALL
+    SELECT tanggal, public.fleetora_dev_minutes(btp_plan, btp_actual), eval_btp FROM matched WHERE p_process IS NULL OR p_process = 'BACKTOPOOL'
+  ),
+  agg AS (
+    SELECT u.bucket,
+      count(*) FILTER (WHERE u.eval IN ('OnTime', 'On Time') OR (u.eval IS NULL AND u.dev BETWEEN -15 AND 15))::int AS ontime_c,
+      count(*) FILTER (WHERE u.eval = 'Advance' OR (u.eval IS NULL AND u.dev < -15))::int AS advance_c,
+      count(*) FILTER (WHERE u.eval = 'Delay' OR (u.eval IS NULL AND u.dev > 15))::int AS delay_c
+    FROM u
+    WHERE u.dev IS NOT NULL OR u.eval IS NOT NULL
+    GROUP BY u.bucket
+  ),
+  trip_counts AS (SELECT tanggal AS bucket, count(*)::int AS trips FROM matched GROUP BY tanggal)
+  SELECT days.d, coalesce(tc.trips, 0), coalesce(a.ontime_c, 0), coalesce(a.advance_c, 0), coalesce(a.delay_c, 0)
+  FROM days
+  LEFT JOIN agg a ON a.bucket = days.d
+  LEFT JOIN trip_counts tc ON tc.bucket = days.d
+  WHERE coalesce(tc.trips, 0) > 0
+  ORDER BY days.d;
+END;
+$$;
+
+-- RPC: tabel detail leadtime (pagination)
+DROP FUNCTION IF EXISTS public.fleetora_lt_trips(date, date, text, int, int);
+DROP FUNCTION IF EXISTS public.fleetora_lt_trips(date, date, text, text, int, int);
+CREATE OR REPLACE FUNCTION public.fleetora_lt_trips(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL, p_process text DEFAULT NULL, p_reason text DEFAULT NULL,
+  p_limit int DEFAULT 10, p_offset int DEFAULT 0
+)
+RETURNS TABLE(id text, tanggal date, area text, nopol text, driver text, shift text, ritase text,
+              pdc_muat text, pdc_bongkar text,
+              outpool_plan time, outpool_actual time, dev_outpool int,
+              inpdc_plan time, inpdc_actual time, dev_inpdc int,
+              delivery_plan time, delivery_actual time, dev_delivery int,
+              btp_plan time, btp_actual time, dev_btp int,
+              eval_outpool text, eval_delivery text, eval_btp text,
+              rd_outpool text, rd_inpdc text, rd_delivery text, rd_btp text,
+              keterangan text, total_count bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date;
+BEGIN
+  SELECT max(p.tanggal) INTO v_max FROM public.fleetora_lt_parsed p;
+  v_start := coalesce(p_start, v_max - 29);
+  v_end := coalesce(p_end, v_max);
+  IF v_start > v_end THEN v_start := v_end; END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  SELECT p.id::text, p.tanggal, p.area, p.nopol, p.driver, p.shift, p.ritase,
+    p.pdc_muat, p.pdc_bongkar,
+    p.outpool_plan, p.outpool_actual, public.fleetora_dev_minutes(p.outpool_plan, p.outpool_actual),
+    p.inpdc_plan, p.inpdc_actual, public.fleetora_dev_minutes(p.inpdc_plan, p.inpdc_actual),
+    p.delivery_plan, p.delivery_actual, public.fleetora_dev_minutes(p.delivery_plan, p.delivery_actual),
+    p.btp_plan, p.btp_actual, public.fleetora_dev_minutes(p.btp_plan, p.btp_actual),
+    p.eval_outpool, p.eval_delivery, p.eval_btp,
+    p.rd_outpool, p.rd_inpdc, p.rd_delivery, p.rd_btp,
+    p.keterangan,
+    count(*) OVER()::bigint
+  FROM public.fleetora_lt_parsed p
+  WHERE p.tanggal BETWEEN v_start AND v_end
+    AND (p_area IS NULL OR p.area = p_area)
+    AND (p_process IS NULL
+      OR (p_process = 'OUTPOOL' AND (p.eval_outpool = 'Delay' OR (p.eval_outpool IS NULL AND public.fleetora_dev_minutes(p.outpool_plan, p.outpool_actual) > 15)))
+      OR (p_process = 'IN_PDC' AND public.fleetora_dev_minutes(p.inpdc_plan, p.inpdc_actual) > 15)
+      OR (p_process = 'DELIVERY' AND (p.eval_delivery = 'Delay' OR (p.eval_delivery IS NULL AND public.fleetora_dev_minutes(p.delivery_plan, p.delivery_actual) > 15)))
+      OR (p_process = 'BACKTOPOOL' AND (p.eval_btp = 'Delay' OR (p.eval_btp IS NULL AND public.fleetora_dev_minutes(p.btp_plan, p.btp_actual) > 15))))
+    AND (p_reason IS NULL OR (CASE p_process
+      WHEN 'OUTPOOL' THEN p.rd_outpool = p_reason
+      WHEN 'IN_PDC' THEN p.rd_inpdc = p_reason
+      WHEN 'DELIVERY' THEN p.rd_delivery = p_reason
+      WHEN 'BACKTOPOOL' THEN p.rd_btp = p_reason
+      ELSE p.rd_outpool = p_reason OR p.rd_inpdc = p_reason OR p.rd_delivery = p_reason OR p.rd_btp = p_reason
+    END))
+  ORDER BY p.tanggal DESC, p.outpool_plan ASC NULLS LAST, p.nopol ASC
+  LIMIT greatest(coalesce(p_limit, 10), 1)
+  OFFSET greatest(coalesce(p_offset, 0), 0);
+END;
+$$;
+
+-- RPC: daftar trip untuk halaman Journal (tabel trips)
+DROP FUNCTION IF EXISTS public.fleetora_journal_trips(date, date, text, text, text, int);
+DROP FUNCTION IF EXISTS public.fleetora_journal_trips(date, date, text, text, text, text, uuid, int);
+CREATE OR REPLACE FUNCTION public.fleetora_journal_trips(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_shift text DEFAULT NULL, p_area text DEFAULT NULL, p_ritase text DEFAULT NULL,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL,
+  p_limit int DEFAULT 200
+)
+RETURNS TABLE(id text, tanggal date, nopol text, driver text, driver_id uuid, shift text, ritase text, area text,
+              pdc_muat text, pdc_bongkar text,
+              plan_dccp time, actual_outpool time, dev_outpool int,
+              actual_in_pdc time, actual_out_pdc time, loading_minutes int,
+              plan_unloading time, actual_unloading time, dev_unloading int,
+              status text, driver_avatar text, total_count bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  SELECT
+    t.id::text, t.tanggal,
+    coalesce(t.no_polisi, '')::text,
+    coalesce(d.name, '')::text,
+    t.driver_id,
+    coalesce(t.shift, '')::text,
+    coalesce(t.ritase_no, '')::text,
+    coalesce(t.area, '')::text,
+    coalesce(t.pdc_muat, '')::text,
+    coalesce(t.pdc_bongkar, '')::text,
+    t.plan_dccp, t.actual_outpool, public.fleetora_dev_minutes(t.plan_dccp, t.actual_outpool),
+    t.actual_in_pdc, t.actual_out_pdc, public.fleetora_dev_minutes(t.actual_in_pdc, t.actual_out_pdc),
+    t.plan_unloading, t.actual_unloading, public.fleetora_dev_minutes(t.plan_unloading, t.actual_unloading),
+    CASE
+      WHEN t.actual_unloading IS NOT NULL THEN 'SELESAI'
+      WHEN t.actual_out_pdc IS NOT NULL THEN 'DI_TUJUAN'
+      WHEN t.actual_in_pdc IS NOT NULL THEN 'LOADING'
+      WHEN t.actual_outpool IS NOT NULL THEN 'BERANGKAT'
+      ELSE 'MENUNGGU'
+    END,
+    coalesce(d.avatar_url, d.coaching_photo_url)::text,
+    count(*) OVER()::bigint
+  FROM public.trips t
+  LEFT JOIN public.drivers d ON d.id = t.driver_id
+  WHERE t.tanggal BETWEEN v_start AND v_end
+    AND (p_shift IS NULL OR t.shift = p_shift)
+    AND (p_area IS NULL OR t.area = p_area)
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_armada IS NULL OR t.no_polisi = p_armada)
+    AND (p_driver IS NULL OR t.driver_id = p_driver)
+  ORDER BY t.tanggal DESC, t.plan_dccp ASC NULLS LAST, t.no_polisi ASC
+  LIMIT greatest(coalesce(p_limit, 200), 1);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.fleetora_lt_processes(date, date, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_lt_reasons(date, date, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_lt_trend(date, date, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_lt_trips(date, date, text, text, text, int, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_journal_trips(date, date, text, text, text, text, uuid, int) TO anon, authenticated;
+
+-- RPC: Fleet Planning leadtime (plan vs aktual ritase yang sudah delivery, per area)
+CREATE OR REPLACE FUNCTION public.fleetora_lt_fleet_planning(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL
+)
+RETURNS TABLE(area text, planned int, delivered int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date;
+BEGIN
+  SELECT max(tanggal) INTO v_max FROM public.fleetora_lt_parsed;
+  v_start := coalesce(p_start, v_max - 29);
+  v_end := coalesce(p_end, v_max);
+  IF v_start > v_end THEN v_start := v_end; END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  SELECT p.area,
+    count(*) FILTER (WHERE p.delivery_plan IS NOT NULL)::int,
+    count(*) FILTER (WHERE p.delivery_plan IS NOT NULL AND p.delivery_actual IS NOT NULL)::int
+  FROM public.fleetora_lt_parsed p
+  WHERE p.tanggal BETWEEN v_start AND v_end
+    AND coalesce(p.area, '') <> ''
+    AND (p_area IS NULL OR p.area = p_area)
+  GROUP BY p.area
+  HAVING count(*) FILTER (WHERE p.delivery_plan IS NOT NULL) > 0
+  ORDER BY 2 DESC;
+END;
+$$;
+
+-- RPC: daftar armada/driver untuk Journal (klik -> lihat ritase-nya)
+DROP FUNCTION IF EXISTS public.fleetora_journal_vehicles(date, date, text, text, text);
+CREATE OR REPLACE FUNCTION public.fleetora_journal_vehicles(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_shift text DEFAULT NULL, p_area text DEFAULT NULL, p_ritase text DEFAULT NULL
+)
+RETURNS TABLE(nopol text, driver_id uuid, driver text, trip_count int, last_tanggal date, last_status text, avatar_url text, total_trips bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(tanggal) INTO v_max FROM public.trips;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  WITH base AS (
+    SELECT t.no_polisi, t.driver_id, coalesce(d.name, '') AS driver_name, coalesce(d.avatar_url, d.coaching_photo_url) AS avatar_url, t.tanggal,
+      CASE
+        WHEN t.actual_unloading IS NOT NULL THEN 'SELESAI'
+        WHEN t.actual_out_pdc IS NOT NULL THEN 'DI_TUJUAN'
+        WHEN t.actual_in_pdc IS NOT NULL THEN 'LOADING'
+        WHEN t.actual_outpool IS NOT NULL THEN 'BERANGKAT'
+        ELSE 'MENUNGGU'
+      END AS status
+    FROM public.trips t
+    LEFT JOIN public.drivers d ON d.id = t.driver_id
+    WHERE t.tanggal BETWEEN v_start AND v_end
+      AND coalesce(t.no_polisi, '') <> ''
+      AND (p_shift IS NULL OR t.shift = p_shift)
+      AND (p_area IS NULL OR t.area = p_area)
+      AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+  )
+  SELECT coalesce(b.no_polisi, '')::text, b.driver_id, max(b.driver_name)::text,
+    count(*)::int, max(b.tanggal),
+    (array_agg(b.status ORDER BY b.tanggal DESC))[1],
+    max(b.avatar_url)::text,
+    sum(count(*)) OVER()::bigint
+  FROM base b
+  GROUP BY b.no_polisi, b.driver_id
+  ORDER BY count(*) DESC, b.no_polisi ASC
+  LIMIT 200;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.fleetora_lt_fleet_planning(date, date, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_journal_vehicles(date, date, text, text, text) TO anon, authenticated;
+
+-- Kunci hak akses view: default Supabase memberi ALL privilege ke anon/authenticated
+-- pada objek baru; view fleetora_* hanya boleh SELECT (tidak ada yang perlu INSERT/UPDATE).
+REVOKE ALL ON public.fleetora_eco_areas, public.fleetora_eco_customers, public.fleetora_eco_parsed,
+  public.fleetora_planning_armada, public.fleetora_planning_drivers, public.fleetora_planning_tujuan,
+  public.fleetora_planning_ritase_options, public.fleetora_lt_parsed, public.fleetora_lt_areas,
+  public.fleetora_journal_areas, public.fleetora_journal_shifts
+FROM anon, authenticated;
+GRANT SELECT ON public.fleetora_eco_areas, public.fleetora_eco_customers, public.fleetora_eco_parsed,
+  public.fleetora_planning_armada, public.fleetora_planning_drivers, public.fleetora_planning_tujuan,
+  public.fleetora_planning_ritase_options, public.fleetora_lt_parsed, public.fleetora_lt_areas,
+  public.fleetora_journal_areas, public.fleetora_journal_shifts
+TO anon, authenticated;

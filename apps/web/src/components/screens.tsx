@@ -1,7 +1,7 @@
 import React from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import {
-  CalendarDays, Check, CheckCircle2, Download, MapPin, PanelLeftClose,
+  CalendarDays, Check, CheckCircle2, Download, PanelLeftClose,
   PanelLeftOpen, Plus, Search, SlidersHorizontal, Truck,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -10,8 +10,10 @@ import { SelectMenu, type SelectOption } from '@/components/ui/select-menu'
 import type { AlertLogTone } from '@/components/ui/alert-log'
 import type { FleetVehicle } from '@/components/fleet-map'
 import { Reveal } from '@/components/ui/reveal'
-import { EcoDrivingPage } from '@/components/dashboard/eco-driving-page'
-import { PlanningPage } from '@/components/dashboard/planning-page'
+const EcoDrivingPage = React.lazy(() => import('@/components/dashboard/eco-driving-page').then((m) => ({ default: m.EcoDrivingPage })))
+const JournalTripPage = React.lazy(() => import('@/components/dashboard/journal-page').then((m) => ({ default: m.JournalTripPage })))
+const LeadtimePage = React.lazy(() => import('@/components/dashboard/leadtime-page').then((m) => ({ default: m.LeadtimePage })))
+const PlanningPage = React.lazy(() => import('@/components/dashboard/planning-page').then((m) => ({ default: m.PlanningPage })))
 
 const FleetMap = React.lazy(() => import('@/components/fleet-map').then(({ FleetMap: Map }) => ({ default: Map })))
 
@@ -32,12 +34,6 @@ const fallbackArmada: FleetVehicle[] = [
   { plate: 'B 2109 RF', driver: 'Andi Wijaya', group: 'Truk CDD', status: 'OFFLINE', speed: 0, location: 'Pool Utama', position: [-6.245, 106.85] },
 ]
 
-const checkpoints = [
-  { name: 'Pool Utama', type: 'Titik awal', target: '07:00', actual: '06:54', status: 'SELESAI', delta: '-6 menit' },
-  { name: 'Gudang A', type: 'Muat', target: '07:45', actual: '07:51', status: 'SELESAI', delta: '+6 menit' },
-  { name: 'Rest Area KM 57', type: 'Transit', target: '08:40', actual: '08:38', status: 'SELESAI', delta: '-2 menit' },
-  { name: 'Toko Melati', type: 'Bongkar', target: '09:30', actual: '—', status: 'BERIKUTNYA', delta: 'Target 09:30' },
-]
 
 function PageHeader({
   title,
@@ -638,69 +634,6 @@ function Liveview({ onNavigate, onNotify }: Props) {
   )
 }
 
-function Journal({ onNavigate }: { onNavigate: (name: string) => void }) {
-  return (
-    <>
-      <PageHeader
-        title="Journal Trip"
-        description="TRP-2401 · B 9123 UT · Gudang A — Toko Melati"
-        action="Kembali ke trip"
-        onAction={() => onNavigate('Ringkasan Trip')}
-      />
-      <DemoBanner />
-      <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]">
-        <Panel index={2} title="Timeline checkpoint" detail="Semua waktu dalam WIB">
-          <div className="p-5">
-            {checkpoints.map((point, i) => (
-              <div key={point.name} className="relative grid grid-cols-[28px_1fr_auto] gap-3 pb-7 last:pb-0">
-                <div className="relative flex justify-center">
-                  <span className={`fleetora-journal-dot ${i < 3 ? 'is-done' : 'is-upcoming'}`}>
-                    {i < 3 ? <Check size={13} /> : <MapPin size={13} />}
-                  </span>
-                  {i < checkpoints.length - 1 && <span className="fleetora-journal-line" />}
-                </div>
-                <div>
-                  <b className="text-[11px]">{point.name}</b>
-                  <p className="fleetora-muted mt-1 text-[10px]">
-                    {point.type} · Target {point.target} · Aktual {point.actual}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <Badge variant={i < 3 ? 'success' : 'neutral'}>{point.status}</Badge>
-                  <p className="fleetora-muted mt-2 text-[10px]">{point.delta}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel index={3} title="Ringkasan perjalanan" detail="Data trip terpilih">
-          <div className="grid grid-cols-2 gap-3 p-4">
-            {[
-              ['Driver', 'Budi Santoso'],
-              ['Armada', 'B 9123 UT'],
-              ['Customer', 'Toko Melati'],
-              ['Jarak tempuh', '126 km'],
-              ['Berangkat', '06:54 WIB'],
-              ['ETA', '09:30 WIB'],
-            ].map(([label, value]) => (
-              <div className="fleetora-subcard" key={label}>
-                <span className="fleetora-muted block text-[10px]">{label}</span>
-                <b className="mt-1 block text-[11px]">{value}</b>
-              </div>
-            ))}
-          </div>
-          <div className="fleetora-subcard-footer">
-            <h3 className="text-[11px] font-semibold">Catatan dispatcher</h3>
-            <p className="fleetora-muted mt-1.5 text-[11px] leading-5">
-              Checkpoint berikutnya berada di Toko Melati. Pantau waktu kedatangan sesuai target.
-            </p>
-          </div>
-        </Panel>
-      </div>
-    </>
-  )
-}
-
 function TenkoForm({ onNotify }: { onNotify?: NotifyFn }) {
   const [submitted, setSubmitted] = React.useState(false)
   const [driver, setDriver] = React.useState('')
@@ -1061,12 +994,13 @@ function TenkoDashboard({ onNavigate, onNotify }: { onNavigate: (name: string) =
 
 export function FleetoraScreen({ name, onNavigate, onNotify }: Props) {
   if (name === 'Liveview') return <Liveview name={name} onNavigate={onNavigate} onNotify={onNotify} />
-  if (name === 'Journal Trip') return <Journal onNavigate={onNavigate} />
+  if (name === 'Journal Trip') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Journal Trip" />}><JournalTripPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Input Tenko') return <TenkoForm onNotify={onNotify} />
   if (name === 'Dashboard Tenko') return <TenkoDashboard onNavigate={onNavigate} onNotify={onNotify} />
-  if (name === 'Eco Driving') return <EcoDrivingPage onNavigate={onNavigate} onNotify={onNotify} />
-  if (name === 'Planning Operasional') return <PlanningPage onNavigate={onNavigate} onNotify={onNotify} />
-  if (name === 'Leadtime' || name === 'Emisi CO₂') return <Analytics name={name} />
+  if (name === 'Eco Driving') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Eco Driving" />}><EcoDrivingPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
+  if (name === 'Planning Operasional') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Planning Operasional" />}><PlanningPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
+  if (name === 'Leadtime') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Leadtime" />}><LeadtimePage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
+  if (name === 'Emisi CO₂') return <Analytics name={name} />
   if (name === 'Standar Leadtime' || name === 'Template Checksheet' || name === 'Pengguna & Role' || name === 'Pengaturan') {
     return <SettingsView name={name} onNotify={onNotify} />
   }

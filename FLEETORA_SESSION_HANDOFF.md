@@ -2,8 +2,8 @@
 
 Updated: 2026-12-15
 Branch: `Experiment`
-Last pushed commit: `a29c46c` — *fix(web): full-fill Planning charts, chart cross-filters, date picker portal theme* (+ animasi semua halaman sesudahnya)
-Status: commit `a29c46c` (chart Planning full-fill + cross-filter, fix date picker portal) dan animasi masuk semua halaman sudah ter-push ke `origin/Experiment`. Working tree bersih kecuali `.github/skills/skill-inspector/` untracked lama.
+Last pushed commit: sesi Leadtime/Journal Trip + React Router + login (15 Des, lihat §7)
+Status: semua pekerjaan sesi ini ter-commit & ter-push ke `origin/Experiment` pada commit yang memperbarui dokumen ini. Working tree bersih kecuali `.github/skills/skill-inspector/` untracked lama.
 
 > Baca dokumen ini sebelum melanjutkan pekerjaan. Selalu verifikasi kondisi kode & database saat ini — dokumen bisa tertinggal dari implementasi.
 
@@ -68,6 +68,20 @@ Menu **Monitoring → Planning Operasional** (baru). Sumber data: tabel `trips` 
 - Branding: logo `assets/images/Logo.png` (KMDI Logistics, transparan tanpa chip putih — teks hitam di tema gelap kontrasnya tipis), favicon tab = truk merah dari `assets/images/logo1.webp` (versi persegi 256px di `public/favicon-logo1.webp`), judul tab **KMDI - Monitoring Center**.
 - Badge teks "Data Supabase / Estimasi smartphone / Data demo" dihapus dari halaman Eco Driving dan kartu dashboard.
 
+### 2.7 Halaman Leadtime (`components/dashboard/leadtime-page.tsx`) + Journal Trip (`journal-page.tsx`)
+- **Leadtime** (per menggantikan `Analytics` demo; sumber tabel `leadtimes`, JSONB `checkpoints`/`status_info`): filter mode **Harian** (2 DatePicker Dari/Sampai) / **Bulanan** (`DateMonthPicker`) + Area + preset cepat (Hari ini, Kemarin, 3 hari lalu, 7 hari lalu, Bulan lalu — preset yang sama juga di Journal). Empat kartu proses **Outpool, In PDC, Delivery, Back to Pool** masing-masing dengan segmentasi **Advance (kuning) / On-time (hijau) / Delay (merah)** + hitungan, plan→aktual rata-rata, deviasi median/rata-rata. **Cross-filter dua arah**: klik kartu proses memfilter tren, Reason Delay, dan tabel (server-side); klik bar Reason Delay memfilter tabel berdasarkan reason.
+- **Tren On-time vs Delay per Hari**: stacked bar Advance/On-time/Delay per hari aktif (hari 0 trip dibuang di RPC) semua proses atau satu proses fokus. **Fleet Planning**: satu progress bar total plan ritase vs yang sudah delivery (mengikuti filter area). **Reason Delay**: bar horizontal + label angka (klik untuk filter). Tabel detail plan→aktual per proses + reason + load-more.
+- **Journal Trip** (sumber tabel `trips`): filter Dari/Sampai + preset + Shift + Area + Ritase. Alur: daftar **Armada/Driver** (klik → daftar ritase armada itu; tanpa pilihan = Semua Trip) → detail jurnal checkpoint (Plan DCCP → Outpool → In PDC → Out PDC/dwell → Plan/Aktual Unloading) + kartu ringkasan. Tiga kolom sejajar (stretch + daftar scroll maks 600px). Status: Selesai hijau, Menunggu/Loading kuning.
+- **Foto driver**: `drivers.avatar_url` (fallback `coaching_photo_url`, lalu inisial) lewat komponen `DriverAvatar` (`components/ui/driver-avatar.tsx`) — dipakai di Eco Driving (Top Pelanggar/Aman) dan Journal (daftar armada, ritase, header detail).
+- SQL baru (sudah dijalankan ke Supabase & diuji anon): view `fleetora_lt_parsed` (normalisasi varian kunci JSON per area; plan In PDC diturunkan dari `Selisih Waktu In PDC`), helper `fleetora_parse_time`/`fleetora_dev_minutes` (wrap tengah malam), RPC `fleetora_lt_processes` (advance terpisah), `fleetora_lt_reasons`, `fleetora_lt_trend` (hitung status per hari + `p_process`), `fleetora_lt_trips` (+`p_process`,`p_reason`), `fleetora_lt_fleet_planning`, `fleetora_journal_trips` (+`driver_id`, filter armada/driver, `driver_avatar`), `fleetora_journal_vehicles`; view opsi `fleetora_lt_areas`, `fleetora_journal_areas/shifts`. Deviasi dibatasi ±720 mnt; di tiap proses on-time = toleransi ±15 mnt, Advance = lebih awal dari −15 mnt (atau status `Advance`), Delay = lewat +15 mnt (atau status `Delay`).
+- Chart halaman ini memakai **shadcn Chart** (`components/ui/chart.tsx`, Recharts) — halaman di-lazy-load sehingga Recharts tidak masuk bundle utama. Catatan data untuk revisi: Outpool aktual rutin jauh lebih awal dari Plan DCCP (median −272 mnt, statusnya tetap Advance/OnTime) dan Back to Pool on-time murni rendah — definisi plan perlu dikonfirmasi ke operasional.
+
+### 2.8 React Router, lazy loading, login, shadcn Select (15 Des)
+- **React Router**: semua modul punya URL sendiri (`/`, `/leadtime`, `/journal-trip`, `/eco-driving`, `/planning-operasional`, dst. — dipetakan dari `navGroups` di `main.tsx`); tombol Back/Forward & deep-link berfungsi; halaman berat di-lazy per route (Eco, Planning, Journal, Leadtime, peta). `apps/web/vercel.json` menambah rewrite SPA agar refresh di URL dalam tetap jalan di Vercel. Bundle utama 953KB → 805KB.
+- **Login**: `components/login-page.tsx` (shadcn Card/Input/Button) — gerbang tampil bila Supabase terkonfigurasi & belum ada sesi; `supabase.auth.signInWithPassword` memakai akun Auth yang sudah ada (11 user; role owner/senior/staff di `app_user_roles`, profil di `user_profiles`). Topbar menampilkan nama/foto profil dari `user_profiles` + tombol keluar. Ada bypass **mode demo** (localStorage) untuk review tanpa akun. Login kredensial benar belum teruji dari sisi agen (password tidak diketahui) — gerbang, error password salah, dan bypass sudah terverifikasi.
+- **shadcn Select**: komponen baru `components/ui/select.tsx` (Radix) + `ui/input.tsx`; `SelectMenu` ditulis ulang di atasnya dengan API lama dipertahankan (semua call-site tidak berubah). Portal Select aman karena variabel tema kini di `:root` (lihat §2.4).
+- **Penguncian view**: default Supabase memberi ALL privilege ke anon/authenticated pada view baru — semua view `fleetora_*` kini **SELECT-only** (REVOKE ALL + GRANT SELECT di akhir `fleetora-views.sql`, sudah diterapkan live). `fleetora_*` **bukan tabel** — tidak ada tabel baru yang dibuat (tetap 19 tabel asli); view/function membaca tabel lama secara live. Catatan: `fleetora_eco_parsed` masih SELECT untuk anon (mode tanpa login saat ini) — tahap auth produksi: cabut grant anon, view jadi `security_invoker`, grant authenticated saja.
+
 ## 3. Mode Data: Vercel + Supabase Langsung (keputusan 15 Des 2026)
 
 Dipilih karena belum ada budget VPS: **tidak ada server yang harus jalan terus**. Frontend query Supabase langsung; anon key memang publishable, keamanan dijaga RLS.
@@ -103,16 +117,23 @@ Frontend **tidak lagi memanggilnya** di mode Supabase langsung. Kode dipertahank
 
 | File | Isi |
 |---|---|
-| `apps/web/src/main.tsx` | Shell, topbar (logo KMDI), dashboard lama (KPI/heatmap/tabel masih demo), nav Monitoring termasuk Planning Operasional |
-| `apps/web/src/components/dashboard/hooks.ts` | Semua hook data Supabase + fallback demo (dashboard, eco, planning) |
+| `apps/web/src/main.tsx` | Shell + React Router (URL per modul), topbar (logo KMDI, profil user login), dashboard (panel Leadtime sudah data asli; metrik ringkasan & tabel aktivitas masih demo) |
+| `apps/web/src/components/login-page.tsx` | Halaman login Supabase Auth + bypass mode demo |
+| `apps/web/src/components/ui/reveal.tsx` | Animasi masuk kartu per halaman (stagger `index`) |
+| `apps/web/src/components/ui/chart.tsx` | shadcn Chart (Recharts) — dipakai halaman Leadtime |
+| `apps/web/src/components/ui/select.tsx` + `input.tsx` | shadcn Select/Input (Radix) |
+| `apps/web/src/components/ui/driver-avatar.tsx` | Foto driver (`drivers.avatar_url`) + fallback inisial |
+| `apps/web/src/components/dashboard/leadtime-page.tsx` | Halaman Leadtime lengkap (proses, fleet planning, tren status, reason, tabel) |
+| `apps/web/src/components/dashboard/journal-page.tsx` | Halaman Journal Trip dari tabel trips (armada/driver → ritase → jurnal) |
+| `apps/web/src/components/dashboard/hooks.ts` | Semua hook data Supabase + fallback demo (dashboard, eco, planning, leadtime, journal) |
 | `apps/web/src/components/dashboard/data.ts` | Tipe + data demo fallback semua halaman |
 | `apps/web/src/components/dashboard/eco-driving-page.tsx` | Halaman Eco Driving lengkap (filter bar, cross-filter, skeleton) |
 | `apps/web/src/components/dashboard/planning-page.tsx` | Halaman Planning Operasional lengkap |
 | `apps/web/src/components/dashboard/eco-map.tsx` | Peta distribusi Leaflet (zoom on hover) |
 | `apps/web/src/components/ui/date-picker.tsx` | DatePicker + DateRangePicker shadcn |
-| `apps/web/src/components/screens.tsx` | Routing layar modul; Leadtime & Emisi CO₂ masih `Analytics` demo generik |
+| `apps/web/src/components/screens.tsx` | Komponen layar modul (Liveview simulasi, Tenko, TabelView, Settings, Analytics untuk Emisi CO₂); Leadtime/Journal/Eco/Planning di-lazy dari dashboard/ |
 | `apps/web/src/lib/supabase.ts` | Client Supabase dari env frontend |
-| `supabase/fleetora-views.sql` | Sumber kebenaran objek DB dashboard/planning (idempoten) |
+| `supabase/fleetora-views.sql` | Sumber kebenaran semua objek DB fleetora_* (view + RPC eco/planning/leadtime/journal; idempoten, sudah dijalankan ke Supabase) |
 | `apps/api/src/dashboard/*`, `src/database/*` | Endpoint NestJS dormant (SQL sama dengan RPC) |
 | `apps/web/public/logo-kline.png`, `favicon-logo1.webp` | Logo topbar & ikon tab dari `assets/images/` |
 | `MD/PRD.md`, `MD/01-product/*`, `MD/04-data/schema.md` | PRD & domain rules awal (sebagian sudah dilampaui implementasi Supabase direct) |
@@ -120,22 +141,23 @@ Frontend **tidak lagi memanggilnya** di mode Supabase langsung. Kode dipertahank
 ## 7. Status Git & Verifikasi
 
 - Branch `Experiment`, remote `origin` (github.com/kyy0x4/Fleetora-Logistic-SaaS).
-- Terakhir push: `a29c46c` + commit animasi semua halaman (15 Des).
-- Sudah ter-push semua pekerjaan 15 Des: overscroll fix + skeleton loading, shadcn date picker, SQL planning + halaman Planning Operasional, chart full-fill + cross-filter status/jam, fix date picker portal, animasi masuk semua halaman (`Reveal` bersama).
+- Terakhir push: commit sesi Leadtime/Journal/Router/Login ini (15 Des); sebelumnya `87f96aa` (animasi semua halaman) dan `a29c46c` (Planning full-fill + cross-filter).
+- Sudah ter-push semua pekerjaan 15 Des: overscroll fix + skeleton, shadcn date picker, Planning Operasional, chart full-fill + cross-filter, fix date picker portal, animasi semua halaman (`Reveal`), halaman Leadtime & Journal Trip (data asli + revisi: advance/on-time/delay, cross-filter dua arah, fleet planning progress, tren status, preset tanggal, foto driver), React Router + lazy routes, login Supabase Auth, shadcn Select, dashboard panel Leadtime data asli, penguncian privilege view fleetora_* (SELECT-only).
 - Rencana lanjutan yang disepakati: fokus kembangkan SaaS ini dulu; trial ingestion GPS 2–5 armada via Supabase (aman di skala itu, anon + RLS existing) sebelum evaluasi perangkat/arsitektur produksi yang lebih besar.
 - `.env*` lokal dan `.env.local` tidak pernah ter-commit (ter-ignore). `assets/.DS_Store` ter-ignore. Folder `.github/skills/skill-inspector/` untracked dari sebelum sesi ini — bukan bagian pekerjaan, biarkan kecuali ingin dibersihkan.
-- Terverifikasi: build web hijau berkali-kali, API test 13/13, RPC/view diuji sebagai `SET ROLE anon` via psql, PostgREST live dengan anon key, screenshot browser (dashboard, Eco Driving, Planning) setelah tiap perubahan besar.
+- Terverifikasi: build web hijau berkali-kali, RPC/view baru diuji sebagai `SET ROLE anon` via psql (termasuk cross-filter proses/reason), screenshot browser tiap halaman (dashboard, Eco, Planning, Leadtime, Journal, login) setelah tiap perubahan besar, deep-link & Back/Forward React Router teruji, gate login + error password salah + bypass demo teruji dengan profil Chrome bersih (login kredensial benar belum teruji — password user tidak diketahui agen).
 
 ## 8. Sisa Pekerjaan / Arah Berikutnya
 
-1. Deploy Vercel (root `apps/web`, env Supabase).
-2. Halaman **Leadtime** & **Emisi CO₂** masih layar demo generik (`Analytics` di `screens.tsx`) — sambungkan ke Supabase dengan pola yang sama bila dikejar.
-3. **KPI atas dashboard + heatmap + tabel aktivitas** masih hardcoded demo di `main.tsx` — bisa disambungkan ke `fleetora_leadtime_trend` + agregasi armada.
-4. **Liveview / Riwayat / Journal** masih simulasi — tabel `trips`/`leadtimes` sudah siap untuk data asli.
-5. **Auth belum ada** — halaman terbuka penuh; bila nanti login, anon policy harus diganti authenticated + RLS per tenant.
-6. Logo KMDI teks hitam di tema gelap kontras tipis — pertimbangkan versi putih khusus dark mode dari desainer.
-7. Pertanyaan terbuka lama di `MD/PRD.md` §15 (nama final, white-label, dark mode, tanda tangan Tenko, dst.) — sebagian sudah terjawab oleh keputusan di atas (brand KMDI, dark default), sisanya masih terbuka.
+1. Deploy Vercel (root `apps/web`, env Supabase) — `vercel.json` rewrite SPA sudah disiapkan untuk React Router.
+2. **Emisi CO₂** masih layar demo generik (`Analytics` di `screens.tsx`) — sambungkan ke Supabase bila dikejar.
+3. **Metrik ringkasan atas dashboard + tabel Aktivitas** masih demo di `main.tsx` (panel Leadtime & Tren Leadtime Pengiriman sudah data asli).
+4. **Liveview / Riwayat Perjalanan** masih simulasi — tabel `trips`/`leadtimes` sudah siap untuk data asli. Rencana trial ingestion GPS 2–5 armada via Supabase disepakati sebagai langkah evaluasi perangkat berikutnya.
+5. **Tahap auth produksi**: login sudah ada, tetapi akses data masih anon — cabut grant anon pada view/RPC `fleetora_*`, jadikan view `security_invoker`, grant authenticated saja (+ RLS per tenant bila multi-tenant).
+6. Definisi operasional perlu dikonfirmasi: makna Plan DCCP (aktual outpool rutin jauh lebih awal), status Back to Pool yang banyak kosong, definisi Advance di tiap proses.
+7. Logo KMDI teks hitam di tema gelap kontras tipis — pertimbangkan versi putih khusus dark mode dari desainer.
+8. Pertanyaan terbuka lama di `MD/PRD.md` §15 (nama final, white-label, dark mode, tanda tangan Tenko, dst.) — sebagian sudah terjawab oleh keputusan di atas (brand KMDI, dark default), sisanya masih terbuka.
 
 ## 9. Resume Guidance
 
-Sebelum mengubah UI, inspeksi sumber terkini: `apps/web/src/components/dashboard/eco-driving-page.tsx`, `planning-page.tsx`, `hooks.ts`, `apps/web/src/index.css`, dan `supabase/fleetora-views.sql`. Pertahankan tema charcoal/coral, `SelectMenu`, toast in-app, OSM, tipografi Jost/Archivo, dan pola skeleton-loading. Setelah edit web jalankan `npm run build --prefix apps/web`; setelah edit SQL jalankan ulang `supabase/fleetora-views.sql` via psql `DATABASE_URL` lalu uji sebagai anon. Jangan commit `.env*` berisi secret.
+Sebelum mengubah UI, inspeksi sumber terkini: `apps/web/src/components/dashboard/eco-driving-page.tsx`, `planning-page.tsx`, `hooks.ts`, `apps/web/src/index.css`, dan `supabase/fleetora-views.sql`. Pertahankan tema charcoal/coral, shadcn/ui (`SelectMenu` kini di atas shadcn Select), toast in-app, OSM, tipografi Jost/Archivo, pola skeleton-loading, animasi `Reveal`, dan navigasi React Router (tambah halaman = tambah entry `navGroups` di `main.tsx`, slug dibuat otomatis). Setelah edit web jalankan `npm run build --prefix apps/web`; setelah edit SQL jalankan ulang `supabase/fleetora-views.sql` via psql `DATABASE_URL` lalu uji sebagai anon. Jangan commit `.env*` berisi secret.

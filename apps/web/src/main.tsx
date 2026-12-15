@@ -1,12 +1,13 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { BrowserRouter, Navigate, Route as RouterRoute, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AnimateUIProvider } from '@animate-ui/react/provider'
 import {
   Activity, ArrowDownRight, ArrowRightLeft, ArrowUpRight, Bell, CalendarClock, CalendarDays,
   ChartNoAxesCombined, Check, ChevronDown, CircleAlert, CircleGauge, ClipboardCheck,
   Clock, Download, LayoutDashboard, Leaf, MapPin, Maximize2, Menu, Moon, Route,
-  Search, Settings, SlidersHorizontal, Sun, TableProperties, Truck, UserRound, Users, X,
+  LogOut, Search, Settings, SlidersHorizontal, Sun, TableProperties, Truck, UserRound, Users, X,
 } from 'lucide-react'
 import './index.css'
 import { Badge } from '@/components/ui/badge'
@@ -22,6 +23,9 @@ import {
 } from '@/components/ui/alert-log'
 import { FleetoraScreen } from '@/components/screens'
 import { DashboardAnalytics } from '@/components/dashboard/dashboard-analytics'
+import { LoginPage, hasDemoBypass, setDemoBypass } from '@/components/login-page'
+import { supabase } from '@/lib/supabase'
+import { useLeadtimeDailyTrend } from '@/components/dashboard/hooks'
 import type { FleetVehicle } from '@/components/fleet-map'
 
 const FleetMap = React.lazy(() => import('@/components/fleet-map').then(({ FleetMap: Map }) => ({ default: Map })))
@@ -48,26 +52,29 @@ const navGroups = [
   { label: 'Pengaturan', items: [['Standar Leadtime', CircleGauge], ['Template Checksheet', ClipboardCheck], ['Pengguna & Role', Users], ['Pengaturan', Settings]] },
 ]
 
-const leadtimeHeatmap = [
-  [42, 66, 75, 58, 84, 71, 48, 77, 89, 62, 54, 80, 68, 91],
-  [55, 74, 81, 64, 46, 70, 87, 76, 61, 93, 72, 50, 83, 67],
-  [79, 58, 69, 92, 63, 48, 78, 86, 57, 72, 89, 65, 75, 53],
-  [61, 83, 72, 49, 88, 66, 55, 79, 94, 68, 47, 82, 71, 60],
-  [73, 52, 86, 67, 59, 91, 77, 63, 84, 56, 70, 88, 64, 79],
-  [88, 71, 54, 82, 65, 76, 93, 57, 69, 85, 62, 74, 51, 90],
-  [67, 84, 60, 75, 92, 53, 78, 64, 87, 70, 58, 81, 73, 95],
-]
-
 const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
 
-type LeadtimeRange = 'Hari' | 'Minggu' | 'Bulan' | 'Kuartal'
-const leadtimeStatsByRange: Record<LeadtimeRange, { ontime: string; avg: string; max: string; shift: number }> = {
-  Hari: { ontime: '88%', avg: '3j 32m', max: '4j 05m', shift: 2 },
-  Minggu: { ontime: '86%', avg: '3j 48m', max: '4j 12m', shift: 0 },
-  Bulan: { ontime: '84%', avg: '3j 55m', max: '4j 28m', shift: 5 },
-  Kuartal: { ontime: '87%', avg: '3j 44m', max: '4j 19m', shift: 9 },
+function slugifyMenuName(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return slug === 'dashboard' ? '' : slug
 }
 
+const NAME_TO_PATH = new Map<string, string>()
+const PATH_TO_NAME = new Map<string, string>([['/', 'Dashboard']])
+for (const group of navGroups) {
+  for (const item of group.items) {
+    const name = String(item[0])
+    const path = `/${slugifyMenuName(name)}`
+    NAME_TO_PATH.set(name, path)
+    PATH_TO_NAME.set(path, name)
+  }
+}
+
+function pathForMenu(name: string): string {
+  return NAME_TO_PATH.get(name) ?? '/'
+}
+
+type LeadtimeRange = 'Hari' | 'Minggu' | 'Bulan' | 'Kuartal'
 type ActivityTab = 'Trip' | 'Eco Driving' | 'Tenko'
 type ActivityRow = {
   id: string
@@ -132,8 +139,63 @@ function StatusBadge({ status }: { status: string }) {
 
 function App() {
   const prefersReducedMotion = useReducedMotion()
-  const [menu, setMenu] = React.useState('Dashboard')
+  const routerNavigate = useNavigate()
+  const location = useLocation()
+  const menu = PATH_TO_NAME.get(location.pathname) ?? 'Dashboard'
   const [theme, setTheme] = React.useState<'night' | 'light'>(() => localStorage.getItem('fleetora-theme') === 'light' ? 'light' : 'night')
+  const [sessionUser, setSessionUser] = React.useState<{ id: string; email?: string } | null>(null)
+  const [authChecked, setAuthChecked] = React.useState(false)
+  const [demoBypass, setDemoBypassState] = React.useState(() => hasDemoBypass())
+  const [userProfile, setUserProfile] = React.useState<{ full_name: string | null; avatar_url: string | null; jabatan: string | null } | null>(null)
+
+  React.useEffect(() => {
+    if (!supabase) {
+      setAuthChecked(true)
+      return
+    }
+    let cancelled = false
+    supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return
+      setSessionUser(data.session?.user ?? null)
+      setAuthChecked(true)
+    })
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSessionUser(session?.user ?? null)
+      setAuthChecked(true)
+    })
+    return () => {
+      cancelled = true
+      sub.subscription.unsubscribe()
+    }
+  }, [])
+
+  React.useEffect(() => {
+    if (!supabase || !sessionUser) {
+      setUserProfile(null)
+      return
+    }
+    let cancelled = false
+    supabase
+      .from('user_profiles')
+      .select('full_name, avatar_url, jabatan')
+      .eq('user_id', sessionUser.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data) setUserProfile(data as { full_name: string | null; avatar_url: string | null; jabatan: string | null })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sessionUser])
+
+  const handleLogout = React.useCallback(() => {
+    setDemoBypass(false)
+    setDemoBypassState(false)
+    void supabase?.auth.signOut()
+    setSessionUser(null)
+  }, [])
+
+  const needsLogin = !!supabase && authChecked && !sessionUser && !demoBypass
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false)
   const [selectedTripId, setSelectedTripId] = React.useState(trips[0].id)
   const [leadtimeRange, setLeadtimeRange] = React.useState<LeadtimeRange>('Minggu')
@@ -196,10 +258,52 @@ function App() {
     }
   }, [mobileNavOpen, alertLogOpen])
 
+  const dashRangeDays: Record<LeadtimeRange, number> = { Hari: 7, Minggu: 28, Bulan: 30, Kuartal: 90 }
+  const dashEndIso = React.useMemo(() => {
+    const t = new Date()
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+  }, [])
+  const dashStartIso = React.useMemo(() => {
+    const t = new Date(dashEndIso + 'T00:00:00')
+    t.setDate(t.getDate() - (dashRangeDays[leadtimeRange] - 1))
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dashEndIso, leadtimeRange])
+  const { points: ltDashPoints, loading: ltDashLoading } = useLeadtimeDailyTrend({ start: dashStartIso, end: dashEndIso })
+  const ltDashStats = React.useMemo(() => {
+    let good = 0
+    let evaluated = 0
+    let tripsTotal = 0
+    let best: { label: string; pct: number } | null = null
+    for (const point of ltDashPoints) {
+      const ev = point.ontime_count + point.advance_count + point.delay_count
+      const g = point.ontime_count + point.advance_count
+      good += g
+      evaluated += ev
+      tripsTotal += point.trips
+      if (ev >= 5) {
+        const pctValue = (g / ev) * 100
+        if (!best || pctValue > best.pct) best = { label: point.label, pct: pctValue }
+      }
+    }
+    const ontimePct = evaluated > 0 ? Math.round((good / evaluated) * 1000) / 10 : 0
+    const weekCount = Math.min(14, Math.max(1, Math.ceil(dashRangeDays[leadtimeRange] / 7)))
+    const cells = new Map<string, number | null>()
+    const startMs = Date.parse(dashStartIso)
+    for (const point of ltDashPoints) {
+      const d = new Date(point.bucket + 'T00:00:00Z')
+      const weekdayIdx = (d.getUTCDay() + 6) % 7
+      const weekIdx = Math.floor((d.getTime() - startMs) / 86_400_000 / 7)
+      if (weekIdx < 0 || weekIdx >= weekCount) continue
+      const ev = point.ontime_count + point.advance_count + point.delay_count
+      cells.set(`${weekdayIdx}-${weekIdx}`, ev > 0 ? Math.round(((point.ontime_count + point.advance_count) / ev) * 100) : null)
+    }
+    return { ontimePct, tripsTotal, best, weekCount, cells }
+  }, [ltDashPoints, dashStartIso, leadtimeRange]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const selectedTrip = trips.find((trip) => trip.id === selectedTripId) ?? trips[0]
   const selectedVehicle = fallbackArmada.find((vehicle) => vehicle.plate === selectedTrip.plate) ?? fallbackArmada[0]
   const checkpoints = tripCheckpoints[selectedTrip.id] ?? []
-  const activeLeadtime = leadtimeStatsByRange[leadtimeRange]
   const driverInitials = selectedVehicle.driver.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   const visibleRows = activityRows[activityTab].filter((row) => {
     const matchesSearch = `${row.id} ${row.subject} ${row.detail} ${row.plate} ${row.driver}`.toLowerCase().includes(searchTerm.toLowerCase())
@@ -207,9 +311,9 @@ function App() {
   })
 
   const navigate = (nextMenu: string) => {
-    setMenu(nextMenu)
     setMobileNavOpen(false)
     setAlertLogOpen(false)
+    void routerNavigate(pathForMenu(nextMenu))
   }
 
   const exportActivity = () => {
@@ -225,6 +329,29 @@ function App() {
     link.click()
     URL.revokeObjectURL(url)
     notify('Ekspor CSV selesai', `${visibleRows.length} baris aktivitas ${activityTab} berhasil diunduh.`, 'success')
+  }
+
+  if (supabase && !authChecked) {
+    return (
+      <div className="fleetora-shell" data-theme={theme}>
+        <div className="grid min-h-screen place-items-center" role="status" aria-label="Memuat sesi">
+          <span className="fleetora-muted text-[11px]">Memuat…</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (needsLogin) {
+    return (
+      <div className="fleetora-shell" data-theme={theme}>
+        <LoginPage
+          onDemoBypass={() => {
+            setDemoBypass(true)
+            setDemoBypassState(true)
+          }}
+        />
+      </div>
+    )
   }
 
   return (
@@ -365,9 +492,25 @@ function App() {
               >
                 {theme === 'night' ? <Sun size={17} /> : <Moon size={17} />}
               </Button>
+              {sessionUser && (
+                <Button variant="ghost" size="icon" className="fleetora-icon-circle" aria-label="Keluar" title="Keluar" onClick={handleLogout}>
+                  <LogOut size={16} />
+                </Button>
+              )}
               <button className="fleetora-profile" aria-label="Buka pengaturan akun" onClick={() => navigate('Pengaturan')}>
-                <span className="fleetora-avatar">RS</span>
-                <span className="fleetora-profile-copy"><b>Rina Sari</b><small>Admin operasional</small></span>
+                {sessionUser && userProfile?.avatar_url ? (
+                  <img src={userProfile.avatar_url} alt="" className="fleetora-avatar" style={{ objectFit: 'cover', padding: 0 }} />
+                ) : (
+                  <span className="fleetora-avatar">
+                    {sessionUser
+                      ? (userProfile?.full_name ?? sessionUser.email ?? 'U').split(' ').slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'U'
+                      : 'RS'}
+                  </span>
+                )}
+                <span className="fleetora-profile-copy">
+                  <b>{sessionUser ? (userProfile?.full_name ?? sessionUser.email?.split('@')[0] ?? 'Pengguna') : 'Rina Sari'}</b>
+                  <small>{sessionUser ? (userProfile?.jabatan || sessionUser.email || 'Pengguna') : 'Admin operasional'}</small>
+                </span>
                 <ChevronDown size={14} />
               </button>
               <Button
@@ -387,7 +530,10 @@ function App() {
 
         <main className="fleetora-main">
           <AnimatePresence mode="wait">
-            {menu === 'Dashboard' ? (
+            <Routes location={location} key={location.pathname}>
+              <RouterRoute
+                path="/"
+                element={(
               <motion.div
                 key="dashboard"
                 initial={{ opacity: 0 }}
@@ -478,23 +624,24 @@ function App() {
                       </div>
                     </div>
                     <div className="fleetora-analytics-stats">
-                      <div><strong>{activeLeadtime.ontime}<ArrowUpRight size={13} aria-hidden="true" /></strong><small>Ontime</small></div>
-                      <div><strong>{activeLeadtime.avg}<ArrowUpRight size={13} aria-hidden="true" /></strong><small>Rata-rata</small></div>
-                      <div><strong>{activeLeadtime.max}<ArrowUpRight size={13} aria-hidden="true" /></strong><small>Paling lama</small></div>
+                      <div><strong>{ltDashLoading ? '…' : `${Number(ltDashStats.ontimePct.toFixed(1)).toLocaleString('id-ID')}%`}<ArrowUpRight size={13} aria-hidden="true" /></strong><small>Ontime + Advance</small></div>
+                      <div><strong>{ltDashLoading ? '…' : ltDashStats.tripsTotal.toLocaleString('id-ID')}</strong><small>Trip selesai</small></div>
+                      <div><strong>{ltDashLoading ? '…' : ltDashStats.best ? `${Number(ltDashStats.best.pct.toFixed(0)).toLocaleString('id-ID')}%` : '—'}</strong><small>{ltDashStats.best ? `Terbaik · ${ltDashStats.best.label}` : 'Terbaik'}</small></div>
                     </div>
-                    <div className="fleetora-heatmap" role="img" aria-label="Heatmap persentase leadtime ontime selama tujuh hari. Data demo.">
-                      {leadtimeHeatmap.map((row, rowIndex) => (
-                        <div className="fleetora-heat-row" key={days[rowIndex]}>
-                          <span>{days[rowIndex]}</span>
+                    <div className="fleetora-heatmap" role="img" aria-label={`Heatmap persentase ontime leadtime per hari dalam seminggu, ${dashRangeDays[leadtimeRange]} hari terakhir`}>
+                      {days.map((dayLabel, rowIndex) => (
+                        <div className="fleetora-heat-row" key={dayLabel}>
+                          <span>{dayLabel}</span>
                           <div className="fleetora-heat-cells">
-                            {row.map((value, cellIndex) => {
-                              const shifted = Math.min(99, Math.max(20, value + (((cellIndex + activeLeadtime.shift) % 3) - 1) * 8))
+                            {Array.from({ length: ltDashStats.weekCount }, (_, cellIndex) => {
+                              const value = ltDashStats.cells.get(`${rowIndex}-${cellIndex}`)
+                              const level = value === null || value === undefined ? 0 : Math.min(4, Math.floor(value / 20))
                               return (
                                 <span
                                   aria-hidden="true"
-                                  className={`fleetora-heat-cell level-${Math.min(4, Math.floor(shifted / 20))}`}
-                                  key={`${days[rowIndex]}-${cellIndex}`}
-                                  title={`${days[rowIndex]} · ${shifted}% ontime · data demo`}
+                                  className={`fleetora-heat-cell level-${level}`}
+                                  key={`${dayLabel}-${cellIndex}`}
+                                  title={value === null || value === undefined ? `${dayLabel} · tidak ada data` : `${dayLabel} · minggu ke-${cellIndex + 1} · ${value}% ontime`}
                                 />
                               )
                             })}
@@ -655,18 +802,30 @@ function App() {
                 </section>
                 </Reveal>
               </motion.div>
-            ) : (
-              <motion.div
-                key={menu}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={prefersReducedMotion ? { duration: .01 } : { duration: .16, ease: [0.16, 1, 0.3, 1] }}
-                className={menu === 'Liveview' ? 'fleetora-liveview-host' : 'fleetora-module-content'}
-              >
-                <FleetoraScreen name={menu} onNavigate={navigate} onNotify={notify} />
-              </motion.div>
-            )}
+                )}
+              />
+              {[...PATH_TO_NAME.entries()]
+                .filter(([path]) => path !== '/')
+                .map(([path, name]) => (
+                  <RouterRoute
+                    key={path}
+                    path={path}
+                    element={(
+                      <motion.div
+                        key={name}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={prefersReducedMotion ? { duration: .01 } : { duration: .16, ease: [0.16, 1, 0.3, 1] }}
+                        className={name === 'Liveview' ? 'fleetora-liveview-host' : 'fleetora-module-content'}
+                      >
+                        <FleetoraScreen name={name} onNavigate={navigate} onNotify={notify} />
+                      </motion.div>
+                    )}
+                  />
+                ))}
+              <RouterRoute path="*" element={<Navigate to="/" replace />} />
+            </Routes>
           </AnimatePresence>
         </main>
         <ToastNoticeBanner toast={toast} onDismiss={() => setToast(null)} />
@@ -678,7 +837,9 @@ function App() {
 ReactDOM.createRoot(document.getElementById('app')!).render(
   <React.StrictMode>
     <AnimateUIProvider reducedMotion="user">
-      <App />
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
     </AnimateUIProvider>
   </React.StrictMode>,
 )

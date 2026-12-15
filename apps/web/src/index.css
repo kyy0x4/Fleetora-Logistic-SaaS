@@ -973,13 +973,15 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-cal-root { font-family: Archivo, ui-sans-serif, sans-serif; color: var(--text-primary); }
 .fleetora-cal-months { display: flex; gap: 18px; }
 .fleetora-cal-month { position: relative; }
-.fleetora-cal-caption { display: flex; align-items: center; justify-content: center; min-height: 34px; }
+.fleetora-cal-caption { display: flex; align-items: center; justify-content: center; min-height: 34px; padding-inline: 42px; }
 .fleetora-cal-caption-label { font-family: Jost, Archivo, sans-serif; font-size: 13px; font-weight: 600; text-transform: capitalize; }
-.fleetora-cal-nav { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; pointer-events: none; }
+.fleetora-cal-nav { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; justify-content: space-between; pointer-events: none; }
 .fleetora-cal-navbtn {
-  pointer-events: auto; display: grid; width: 32px; height: 32px; place-items: center;
+  pointer-events: auto; position: relative; z-index: 3; display: grid; width: 32px; height: 32px; place-items: center; cursor: pointer;
   color: var(--text-muted); border: 1px solid var(--border); border-radius: 50%; background: var(--surface-raised);
 }
+.fleetora-cal-navbtn svg { pointer-events: none; }
+.fleetora-cal-navbtn:disabled { opacity: .35; cursor: default; }
 .fleetora-cal-navbtn:hover { color: var(--text-primary); background: var(--surface-hover); }
 .fleetora-cal-chevron { width: 15px; height: 15px; }
 .fleetora-cal-month_grid { border-collapse: separate; border-spacing: 0; }
@@ -1018,6 +1020,13 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-planning-insight dt { color: var(--text-soft); font-size: 10px; font-weight: 550; }
 .fleetora-planning-insight dd { margin: 0; color: var(--text-primary); font-size: 11px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
 .fleetora-planning-table tbody tr { cursor: pointer; }
+
+/* Foto driver (avatar_url) dengan fallback inisial */
+.fleetora-driver-photo { border-radius: 50%; object-fit: cover; flex: 0 0 auto; border: 1px solid var(--border); background: var(--surface-raised); display: inline-block; }
+.fleetora-driver-photo-fallback { display: inline-grid; place-items: center; color: var(--text-muted); font-weight: 650; letter-spacing: .02em; }
+
+/* Journal Trip: kolom daftar scroll di dalam kartu yang tingginya sejajar */
+.fleetora-journal-scroll { flex: 1; min-height: 0; overflow-y: auto; max-height: 600px; }
 
 /* Recent Activities */
 .fleetora-activity-section { display: grid; gap: 10px; margin-top: 2px; }

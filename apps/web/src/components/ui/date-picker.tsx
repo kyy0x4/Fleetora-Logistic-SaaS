@@ -62,6 +62,53 @@ export function DatePicker({ value, onChange, placeholder = 'Pilih tanggal', ari
   )
 }
 
+interface DateMonthPickerProps {
+  /** ISO date mana pun di dalam bulan terpilih. */
+  value?: string
+  onChange: (startIso: string, endIso: string) => void
+  placeholder?: string
+  ariaLabel?: string
+  className?: string
+}
+
+/** Pilih bulan penuh (kalender mengembalikan rentang tgl 1–akhir bulan). */
+export function DateMonthPicker({ value, onChange, placeholder = 'Pilih bulan', ariaLabel, className }: DateMonthPickerProps) {
+  const [open, setOpen] = React.useState(false)
+  const selected = parseIsoLocal(value)
+  const label = selected
+    ? selected.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+    : placeholder
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="secondary"
+          size="sm"
+          className={cn('fleetora-date-trigger', className)}
+          aria-label={ariaLabel ?? placeholder}
+        >
+          <CalendarDays size={14} aria-hidden="true" />
+          <span className={selected ? undefined : 'fleetora-soft'}>{label}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-2" align="start">
+        <Calendar
+          mode="single"
+          selected={selected}
+          onSelect={(date) => {
+            if (!date) return
+            const first = new Date(date.getFullYear(), date.getMonth(), 1)
+            const last = new Date(date.getFullYear(), date.getMonth() + 1, 0)
+            onChange(toIsoLocal(first), toIsoLocal(last))
+            setOpen(false)
+          }}
+          autoFocus
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 interface DateRangePickerProps {
   start?: string
   end?: string
