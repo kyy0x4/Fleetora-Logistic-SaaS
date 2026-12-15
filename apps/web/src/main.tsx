@@ -5,7 +5,7 @@ import { BrowserRouter, Navigate, Route as RouterRoute, Routes, useLocation, use
 import { AnimateUIProvider } from '@animate-ui/react/provider'
 import {
   Activity, ArrowDownRight, ArrowRightLeft, ArrowUpRight, Bell, CalendarClock, CalendarDays,
-  ChartNoAxesCombined, Check, ChevronDown, CircleAlert, CircleGauge, ClipboardCheck,
+  ChartNoAxesCombined, Check, ChevronDown, CircleAlert, CircleGauge, CircleUserRound, ClipboardCheck,
   Clock, Download, LayoutDashboard, Leaf, MapPin, Maximize2, Menu, Moon, Route,
   LogOut, Search, Settings, SlidersHorizontal, Sun, TableProperties, Truck, UserRound, Users, X,
 } from 'lucide-react'
@@ -51,10 +51,8 @@ const navGroups = [
   { label: 'Performa', items: [['Leadtime', CircleGauge], ['Eco Driving', Leaf], ['Emisi CO₂', ChartNoAxesCombined]] },
   { label: 'Tenko', items: [['Dashboard Tenko', ClipboardCheck], ['Input Tenko', ClipboardCheck], ['Riwayat Tenko', TableProperties]] },
   { label: 'Master Data', items: [['Armada', Truck], ['Driver', UserRound]] },
-  { label: 'Pengaturan', items: [['Standar Leadtime', CircleGauge], ['Template Checksheet', ClipboardCheck], ['Pengguna & Role', Users], ['Pengaturan', Settings]] },
+  { label: 'Pengaturan', items: [['Profil', CircleUserRound], ['Standar Leadtime', CircleGauge], ['Template Checksheet', ClipboardCheck], ['Pengguna & Role', Users], ['Pengaturan', Settings]] },
 ]
-
-const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
 
 function slugifyMenuName(name: string): string {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
@@ -321,19 +319,39 @@ function App() {
       }
     }
     const ontimePct = evaluated > 0 ? Math.round((good / evaluated) * 1000) / 10 : 0
-    const weekCount = Math.min(14, Math.max(1, Math.ceil(dashRangeDays[leadtimeRange] / 7)))
-    const cells = new Map<string, number | null>()
-    const startMs = Date.parse(dashStartIso)
-    for (const point of ltDashPoints) {
-      const d = new Date(point.bucket + 'T00:00:00Z')
-      const weekdayIdx = (d.getUTCDay() + 6) % 7
-      const weekIdx = Math.floor((d.getTime() - startMs) / 86_400_000 / 7)
-      if (weekIdx < 0 || weekIdx >= weekCount) continue
-      const ev = point.ontime_count + point.advance_count + point.delay_count
-      cells.set(`${weekdayIdx}-${weekIdx}`, ev > 0 ? Math.round(((point.ontime_count + point.advance_count) / ev) * 100) : null)
+    return { ontimePct, tripsTotal, evaluated, best }
+  }, [ltDashPoints])
+
+  // Batang tertumpuk harian (atau mingguan untuk Kuartal): ontime+advance vs delay
+  const ltBars = React.useMemo(() => {
+    const daily = ltDashPoints.map((p) => ({
+      key: p.bucket,
+      label: p.label,
+      good: p.ontime_count + p.advance_count,
+      delay: p.delay_count,
+    }))
+    if (dashRangeDays[leadtimeRange] <= 31) return { bars: daily, per: 'hari' as const }
+    const weeks = new Map<string, { key: string; label: string; good: number; delay: number }>()
+    for (const bar of daily) {
+      const d = new Date(`${bar.key}T00:00:00Z`)
+      const monday = new Date(d)
+      monday.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+      const weekKey = monday.toISOString().slice(0, 10)
+      const label = new Date(`${weekKey}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+      const existing = weeks.get(weekKey) ?? { key: weekKey, label: `Mgg ${label}`, good: 0, delay: 0 }
+      existing.good += bar.good
+      existing.delay += bar.delay
+      weeks.set(weekKey, existing)
     }
-    return { ontimePct, tripsTotal, evaluated, best, weekCount, cells }
-  }, [ltDashPoints, dashStartIso, leadtimeRange]) // eslint-disable-line react-hooks/exhaustive-deps
+    return { bars: [...weeks.values()], per: 'minggu' as const }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ltDashPoints, leadtimeRange])
+  const ltBarMax = React.useMemo(() => Math.max(1, ...ltBars.bars.map((b) => b.good + b.delay)), [ltBars])
+  const ltTotals = React.useMemo(
+    () => ltBars.bars.reduce((acc, b) => ({ good: acc.good + b.good, delay: acc.delay + b.delay }), { good: 0, delay: 0 }),
+    [ltBars],
+  )
+  const [ltHover, setLtHover] = React.useState<number | null>(null)
 
   const { summary: dashSummary, loading: dashSummaryLoading } = useDashboardSummary()
   const { rows: dashTrips, live: dashTripsLive, loading: dashTripsLoading } = useDashboardTrips(30)
@@ -467,7 +485,8 @@ function App() {
         <header className="fleetora-topbar">
           <div className="fleetora-topbar-row">
             <button className="fleetora-brand" onClick={() => navigate('Dashboard')} aria-label="KMDI Monitoring Center, buka dashboard">
-              <img src="/logo-kline.png" alt="KMDI Logistics" className="fleetora-brand-logo" />
+              <img src="/logo-kline.png" alt="KMDI Logistics" className="fleetora-brand-logo fleetora-logo-on-dark" />
+              <img src="/logo-kline-light.png" alt="" aria-hidden="true" className="fleetora-brand-logo fleetora-logo-on-light" />
             </button>
 
             <nav ref={mainNavRef} id="fleetora-main-nav" className={`fleetora-main-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Navigasi utama">
@@ -599,12 +618,19 @@ function App() {
               >
                 {theme === 'night' ? <Sun size={17} /> : <Moon size={17} />}
               </Button>
-              {sessionUser && (
-                <Button variant="ghost" size="icon" className="fleetora-icon-circle" aria-label="Keluar" title="Keluar" onClick={handleLogout}>
+              {(sessionUser || demoBypass) && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="fleetora-icon-circle"
+                  aria-label={sessionUser ? 'Keluar' : 'Keluar dari mode demo'}
+                  title={sessionUser ? 'Keluar' : 'Keluar dari mode demo'}
+                  onClick={handleLogout}
+                >
                   <LogOut size={16} />
                 </Button>
               )}
-              <button className="fleetora-profile" aria-label="Buka pengaturan akun" onClick={() => navigate('Pengaturan')}>
+              <button className="fleetora-profile" aria-label="Buka profil" onClick={() => navigate('Profil')}>
                 {sessionUser && userProfile?.avatar_url ? (
                   <img src={userProfile.avatar_url} alt="" className="fleetora-avatar" style={{ objectFit: 'cover', padding: 0 }} />
                 ) : (
@@ -757,27 +783,44 @@ function App() {
                       <div><strong>{ltDashLoading ? '…' : ltDashStats.tripsTotal.toLocaleString('id-ID')}</strong><small>Trip selesai</small></div>
                       <div><strong>{ltDashLoading ? '…' : ltDashStats.best ? `${Number(ltDashStats.best.pct.toFixed(0)).toLocaleString('id-ID')}%` : '—'}</strong><small>{ltDashStats.best ? `Terbaik · ${ltDashStats.best.label}` : 'Terbaik'}</small></div>
                     </div>
-                    <div className="fleetora-heatmap" role="img" aria-label={`Heatmap persentase ontime leadtime per hari dalam seminggu, ${dashRangeDays[leadtimeRange]} hari terakhir`}>
-                      {days.map((dayLabel, rowIndex) => (
-                        <div className="fleetora-heat-row" key={dayLabel}>
-                          <span>{dayLabel}</span>
-                          <div className="fleetora-heat-cells">
-                            {Array.from({ length: ltDashStats.weekCount }, (_, cellIndex) => {
-                              const value = ltDashStats.cells.get(`${rowIndex}-${cellIndex}`)
-                              const level = value === null || value === undefined ? 0 : Math.min(4, Math.floor(value / 20))
-                              return (
-                                <span
-                                  aria-hidden="true"
-                                  className={`fleetora-heat-cell level-${level}`}
-                                  key={`${dayLabel}-${cellIndex}`}
-                                  title={value === null || value === undefined ? `${dayLabel} · tidak ada data` : `${dayLabel} · minggu ke-${cellIndex + 1} · ${value}% ontime`}
-                                />
-                              )
-                            })}
-                          </div>
+                    {ltDashLoading && ltBars.bars.length === 0 ? (
+                      <div className="fleetora-skeleton" style={{ height: 168, marginTop: 14 }} role="status" aria-label="Memuat tren leadtime" />
+                    ) : ltBars.bars.length === 0 ? (
+                      <p className="fleetora-muted" style={{ marginTop: 14, fontSize: 11 }}>Belum ada trip selesai pada rentang ini.</p>
+                    ) : (
+                      <div className="fleetora-lt-chart">
+                        <div className="fleetora-lt-legend" aria-hidden="true">
+                          <span><i className="is-good" />Ontime + Advance · {ltTotals.good.toLocaleString('id-ID')}</span>
+                          <span><i className="is-delay" />Delay · {ltTotals.delay.toLocaleString('id-ID')}</span>
+                          <span>per {ltBars.per}</span>
                         </div>
-                      ))}
-                    </div>
+                        <div
+                          className="fleetora-lt-bars"
+                          role="img"
+                          aria-label={`Batang evaluasi proses per ${ltBars.per}: ${ltTotals.good.toLocaleString('id-ID')} ontime dan advance, ${ltTotals.delay.toLocaleString('id-ID')} delay dalam ${dashRangeDays[leadtimeRange]} hari terakhir`}
+                          onMouseLeave={() => setLtHover(null)}
+                        >
+                          {ltBars.bars.map((bar, i) => (
+                            <motion.div
+                              key={bar.key}
+                              className="fleetora-lt-bar"
+                              title={`${bar.label}: ${bar.good.toLocaleString('id-ID')} ontime+advance, ${bar.delay.toLocaleString('id-ID')} delay`}
+                              initial={prefersReducedMotion ? false : { opacity: 0 }}
+                              animate={{ opacity: ltHover === null || ltHover === i ? 1 : 0.35 }}
+                              transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(i, 24) * 0.015 }}
+                              onMouseEnter={() => setLtHover(i)}
+                            >
+                              <div className="fleetora-lt-seg is-delay" style={{ height: `${(bar.delay / ltBarMax) * 100}%` }} />
+                              <div className="fleetora-lt-seg is-good" style={{ height: `${(bar.good / ltBarMax) * 100}%` }} />
+                            </motion.div>
+                          ))}
+                        </div>
+                        <div className="fleetora-lt-axis" aria-hidden="true">
+                          <span>{ltBars.bars[0]?.label}</span>
+                          <span>{ltBars.bars[ltBars.bars.length - 1]?.label}</span>
+                        </div>
+                      </div>
+                    )}
                   </motion.article>
 
                   <motion.article
@@ -963,7 +1006,7 @@ function App() {
                         transition={prefersReducedMotion ? { duration: .01 } : { duration: .16, ease: [0.16, 1, 0.3, 1] }}
                         className={name === 'Liveview' ? 'fleetora-liveview-host' : 'fleetora-module-content'}
                       >
-                        <FleetoraScreen name={name} onNavigate={navigate} onNotify={notify} />
+                        <FleetoraScreen name={name} onNavigate={navigate} onNotify={notify} onLogout={handleLogout} />
                       </motion.div>
                     )}
                   />

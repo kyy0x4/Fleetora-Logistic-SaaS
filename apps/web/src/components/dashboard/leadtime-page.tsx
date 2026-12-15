@@ -168,6 +168,7 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
   const [area, setArea] = React.useState('semua')
   const [activeProcess, setActiveProcess] = React.useState<ProcessFilter>('semua')
   const [activeReason, setActiveReason] = React.useState<string | null>(null)
+  const [trendHover, setTrendHover] = React.useState<number | null>(null)
 
   const start = mode === 'daily' ? (dayFrom <= dayTo ? dayFrom : dayTo) : monthStart
   const end = mode === 'daily' ? (dayFrom <= dayTo ? dayTo : dayFrom) : monthEnd
@@ -505,7 +506,12 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
                 </div>
               ) : (
                 <ChartContainer key={chartFilterKey} config={TREND_CONFIG} className="h-[280px] w-full">
-                  <BarChart data={chartData} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} barCategoryGap="28%">
+                  <BarChart
+                    data={chartData}
+                    margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
+                    barCategoryGap="28%"
+                    onMouseLeave={() => setTrendHover(null)}
+                  >
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} tick={tickStyle} />
                     <YAxis width={52} tickLine={false} axisLine={false} tick={tickStyle} allowDecimals={false} />
@@ -516,9 +522,30 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
                         />
                       }
                     />
-                    <Bar dataKey="advance" name="Advance" stackId="status" fill="var(--color-advance)" maxBarSize={36} animationDuration={700} />
-                    <Bar dataKey="ontime" name="On-time" stackId="status" fill="var(--color-ontime)" maxBarSize={36} animationDuration={700} />
-                    <Bar dataKey="delay" name="Delay" stackId="status" fill="var(--color-delay)" radius={[5, 5, 0, 0]} maxBarSize={36} animationDuration={700} />
+                    <Bar
+                      dataKey="advance" name="Advance" stackId="status" fill="var(--color-advance)" maxBarSize={36} animationDuration={700}
+                      onMouseEnter={(_, index) => setTrendHover(index)}
+                    >
+                      {chartData.map((_, i) => (
+                        <Cell key={`adv-${i}`} fillOpacity={trendHover === null || trendHover === i ? 1 : 0.35} />
+                      ))}
+                    </Bar>
+                    <Bar
+                      dataKey="ontime" name="On-time" stackId="status" fill="var(--color-ontime)" maxBarSize={36} animationDuration={700}
+                      onMouseEnter={(_, index) => setTrendHover(index)}
+                    >
+                      {chartData.map((_, i) => (
+                        <Cell key={`ont-${i}`} fillOpacity={trendHover === null || trendHover === i ? 1 : 0.35} />
+                      ))}
+                    </Bar>
+                    <Bar
+                      dataKey="delay" name="Delay" stackId="status" fill="var(--color-delay)" radius={[5, 5, 0, 0]} maxBarSize={36} animationDuration={700}
+                      onMouseEnter={(_, index) => setTrendHover(index)}
+                    >
+                      {chartData.map((_, i) => (
+                        <Cell key={`del-${i}`} fillOpacity={trendHover === null || trendHover === i ? 1 : 0.35} />
+                      ))}
+                    </Bar>
                   </BarChart>
                 </ChartContainer>
               )}

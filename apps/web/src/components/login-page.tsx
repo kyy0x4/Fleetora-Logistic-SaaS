@@ -91,8 +91,9 @@ export function LoginPage({ onDemoBypass }: { onDemoBypass: () => void }) {
     <div className="fleetora-login">
       <aside className="fleetora-login-poster">
         <div className="fleetora-login-poster-top">
-          <span className="fleetora-login-logo-chip">
-            <img src="/logo-kline.png" alt="KMDI Logistics" />
+          <span>
+            <img src="/logo-kline.png" alt="KMDI Logistics" className="fleetora-login-logo fleetora-logo-on-dark" />
+            <img src="/logo-kline-light.png" alt="" aria-hidden="true" className="fleetora-login-logo fleetora-logo-on-light" />
           </span>
           <span className="fleetora-login-micro">Sistem monitoring armada</span>
         </div>

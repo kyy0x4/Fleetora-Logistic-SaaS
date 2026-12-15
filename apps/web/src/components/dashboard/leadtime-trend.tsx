@@ -183,15 +183,21 @@ export function LeadtimeTrendCard({ onOpen }: { onOpen: () => void }) {
             ))}
 
             {geo.bars.map((b, i) => (
-              <rect
+              <motion.g
                 key={`bar-${i}`}
-                x={b.x - 9}
-                y={b.y}
-                width="18"
-                height={Math.max(b.h, 3)}
-                rx="5"
-                className={hover === i ? 'fleetora-chart-bar is-active' : 'fleetora-chart-bar'}
-              />
+                initial={prefersReducedMotion ? false : { opacity: 0 }}
+                animate={{ opacity: hover === null || hover === i ? 1 : 0.35 }}
+                transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(i, 24) * 0.015 }}
+              >
+                <rect
+                  x={b.x - 9}
+                  y={b.y}
+                  width="18"
+                  height={Math.max(b.h, 3)}
+                  rx="5"
+                  className={hover === i ? 'fleetora-chart-bar is-active' : 'fleetora-chart-bar'}
+                />
+              </motion.g>
             ))}
 
             <motion.path
