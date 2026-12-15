@@ -51,7 +51,7 @@ export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
           </CardDescription>
         </div>
         <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-          <TabsList aria-label="Filter tingkat keparahan pelanggaran" className="max-w-full overflow-x-auto">
+          <TabsList aria-label="Filter tingkat keparahan pelanggaran" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
             <TabsTrigger value="semua">Semua</TabsTrigger>
             <TabsTrigger value="KRITIS">Kritis</TabsTrigger>
             <TabsTrigger value="PERINGATAN">Peringatan</TabsTrigger>

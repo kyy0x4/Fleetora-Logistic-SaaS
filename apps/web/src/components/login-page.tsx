@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { ArrowLeft, KeyRound, LoaderCircle, LogIn, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -77,22 +78,44 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
     setCapsLock(event.getModifierState?.('CapsLock') ?? false)
   }
 
+  const prefersReducedMotion = useReducedMotion()
+
   return (
-    <div className="grid min-h-screen place-items-center p-4" style={{ background: 'var(--frame-bg)' }}>
-      <Card className="w-full max-w-[400px] overflow-hidden">
+    <div className="fleetora-login-glass relative grid min-h-screen place-items-center overflow-hidden p-4" style={{ colorScheme: 'dark' }}>
+      <motion.img
+        src="/landing-bg.jpg"
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 h-full w-full object-cover"
+        initial={prefersReducedMotion ? false : { scale: 1.06, opacity: 0.7 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ duration: prefersReducedMotion ? 0.01 : 1.4, ease: 'easeOut' }}
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0"
+        style={{ background: 'linear-gradient(180deg, rgba(17,18,17,.38) 0%, rgba(17,18,17,.28) 45%, rgba(17,18,17,.58) 100%)' }}
+      />
+      <motion.div
+        className="relative z-10 w-full max-w-[400px]"
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: prefersReducedMotion ? 0.01 : 0.55, delay: prefersReducedMotion ? 0 : 0.12, ease: [0.22, 1, 0.36, 1] }}
+      >
+      <Card className="overflow-hidden rounded-[28px] border-white/25 bg-white/10 text-white shadow-2xl backdrop-blur-xl">
         <CardHeader className="items-center pb-2 text-center">
           <img src="/logo-kline.png" alt="KMDI Logistics" className="h-10 w-auto" />
-          <CardTitle className="mt-3 text-[16px]">Masuk ke Monitoring Center</CardTitle>
-          <CardDescription>Gunakan akun perusahaan Anda untuk melanjutkan.</CardDescription>
+          <CardTitle className="mt-3 text-[16px] text-white">Masuk ke Monitoring Center</CardTitle>
+          <CardDescription className="text-white/70">Gunakan akun perusahaan Anda untuk melanjutkan.</CardDescription>
         </CardHeader>
         <CardContent className="px-6 pb-6 pt-2">
           <form onSubmit={handleSubmit} className="grid gap-4" noValidate>
             <div className="grid gap-1.5">
-              <label htmlFor="fleetora-login-email" className="text-[11px] font-semibold text-[var(--text-muted)]">
+              <label htmlFor="fleetora-login-email" className="text-[11px] font-semibold text-white/80">
                 Email
               </label>
               <div className="relative">
-                <Mail size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-soft)]" aria-hidden="true" />
+                <Mail size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/60" aria-hidden="true" />
                 <Input
                   ref={emailRef}
                   id="fleetora-login-email"
@@ -106,7 +129,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
                   placeholder="nama@perusahaan.co.id"
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'fleetora-login-email-error' : undefined}
-                  className={`pl-9${fieldErrors.email ? ' fleetora-login-input-invalid' : ''}`}
+                  className={`border-white/25 bg-white/10 pl-9 text-white backdrop-blur-sm placeholder:text-white/45${fieldErrors.email ? ' fleetora-login-input-invalid' : ''}`}
                 />
               </div>
               {fieldErrors.email && (
@@ -117,7 +140,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
             </div>
             <div className="grid gap-1.5">
               <div className="flex items-baseline justify-between">
-                <label htmlFor="fleetora-login-password" className="text-[11px] font-semibold text-[var(--text-muted)]">
+                <label htmlFor="fleetora-login-password" className="text-[11px] font-semibold text-white/80">
                   Kata sandi
                 </label>
                 <button
@@ -130,7 +153,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
                 </button>
               </div>
               <div className="relative">
-                <KeyRound size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-soft)]" aria-hidden="true" />
+                <KeyRound size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/60" aria-hidden="true" />
                 <Input
                   ref={passwordRef}
                   id="fleetora-login-password"
@@ -151,7 +174,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
                       .filter(Boolean)
                       .join(' ') || undefined
                   }
-                  className={`pl-9${fieldErrors.password ? ' fleetora-login-input-invalid' : ''}`}
+                  className={`border-white/25 bg-white/10 pl-9 text-white backdrop-blur-sm placeholder:text-white/45${fieldErrors.password ? ' fleetora-login-input-invalid' : ''}`}
                 />
               </div>
               {fieldErrors.password && (
@@ -166,7 +189,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
               )}
             </div>
             {error && (
-              <div role="alert" className="fleetora-status-alert" style={{ color: 'var(--danger)' }}>
+              <div role="alert" className="fleetora-status-alert" style={{ background: 'rgba(255,255,255,.12)', borderColor: 'rgba(255,255,255,.25)', color: '#ffd9d0' }}>
                 <span>{error}</span>
               </div>
             )}
@@ -186,7 +209,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
             >
               Lanjutkan tanpa login (mode demo)
             </Button>
-            <p className="text-center text-[10px] leading-4 text-[var(--text-soft)]">
+            <p className="text-center text-[10px] leading-4 text-white/55">
               Akun mengikuti Supabase Auth perusahaan (role owner/senior/staff/viewer di database).
             </p>
             {onBack && (
@@ -197,6 +220,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
           </form>
         </CardContent>
       </Card>
+      </motion.div>
     </div>
   )
 }

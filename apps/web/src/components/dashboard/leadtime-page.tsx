@@ -329,7 +329,7 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
 
       <section className="fleetora-eco-filterbar" aria-label="Filter leadtime">
         <Tabs value={mode} onValueChange={(v) => setMode(v as PeriodMode)}>
-          <TabsList aria-label="Mode periode leadtime" className="max-w-full overflow-x-auto">
+          <TabsList aria-label="Mode periode leadtime" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
             <TabsTrigger value="daily">Harian</TabsTrigger>
             <TabsTrigger value="monthly">Bulanan</TabsTrigger>
           </TabsList>

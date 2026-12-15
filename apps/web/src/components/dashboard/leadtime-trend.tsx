@@ -104,7 +104,7 @@ export function LeadtimeTrendCard({ onOpen }: { onOpen: () => void }) {
               setHover(null)
             }}
           >
-            <TabsList aria-label="Rentang tren leadtime" className="max-w-full overflow-x-auto">
+            <TabsList aria-label="Rentang tren leadtime" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
               {RANGE_TABS.map((t) => (
                 <TabsTrigger key={t.key} value={t.key}>
                   {t.label}

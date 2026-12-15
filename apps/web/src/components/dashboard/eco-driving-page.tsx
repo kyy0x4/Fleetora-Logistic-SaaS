@@ -354,7 +354,7 @@ function TopDriversCard({
           </CardDescription>
         </div>
         <Tabs value={mode} onValueChange={(v) => setMode(v as DriverRankMode)}>
-          <TabsList aria-label="Mode ranking driver" className="max-w-full overflow-x-auto">
+          <TabsList aria-label="Mode ranking driver" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
             <TabsTrigger value="violators">Pelanggar</TabsTrigger>
             <TabsTrigger value="safest">Paling aman</TabsTrigger>
           </TabsList>
@@ -465,7 +465,7 @@ function ViolationLogsCard({
           </CardDescription>
         </div>
         <Tabs value={severity} onValueChange={(v) => setSeverity(v as ViolationFilter)}>
-          <TabsList aria-label="Filter tingkat pelanggaran" className="max-w-full overflow-x-auto">
+          <TabsList aria-label="Filter tingkat pelanggaran" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
             <TabsTrigger value="semua">Semua</TabsTrigger>
             <TabsTrigger value="KRITIS">Kritis</TabsTrigger>
             <TabsTrigger value="PERINGATAN">Peringatan</TabsTrigger>
@@ -677,7 +677,7 @@ export function EcoDrivingPage({ onNotify }: { onNavigate?: (name: string) => vo
 
       <section className="fleetora-eco-filterbar" aria-label="Filter tanggal, customer, dan area eco driving">
         <Tabs value={preset} onValueChange={(v) => setPreset(v as RangePreset)}>
-          <TabsList aria-label="Periode tanggal" className="max-w-full overflow-x-auto">
+          <TabsList aria-label="Periode tanggal" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
             <TabsTrigger value="7">7 hari</TabsTrigger>
             <TabsTrigger value="14">14 hari</TabsTrigger>
             <TabsTrigger value="30">30 hari</TabsTrigger>
