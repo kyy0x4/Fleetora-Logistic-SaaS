@@ -89,6 +89,8 @@ Catatan: MQTT dipakai hanya jika perangkat dedicated masuk di tahap lanjut. Taha
 
 ## 4. Multi-tenant
 
+> Koreksi 16 Des 2026: audit database live (`saas-database-audit.md`) merekomendasikan **pooled multi-tenancy** (`tenant_id` + RLS) untuk fase awal SaaS, bukan database per tenant seperti desain awal di bawah; silo hanya untuk klien enterprise nanti. Database saat ini juga belum memiliki `tenant_id` sama sekali — lihat jalur migrasi bertahap di dokumen audit tersebut.
+
 - Setiap request membawa identitas pengguna. Middleware menentukan tenant dari token atau pemilihan tenant.
 - Koneksi database diambil dari control plane dan di-cache per tenant.
 - Tidak ada query yang menggabungkan data dua tenant. Query lintas tenant hanya dilakukan di control plane untuk keperluan administrasi vendor.
