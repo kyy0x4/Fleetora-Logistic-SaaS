@@ -756,7 +756,13 @@ CREATE OR REPLACE FUNCTION public.fleetora_parse_time(p_text text)
 RETURNS time LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE v text := nullif(btrim(coalesce(p_text, '')), '');
 BEGIN
-  IF v IS NULL OR v !~ '^\d{1,2}:\d{2}(:\d{2})?$' THEN RETURN NULL; END IF;
+  IF v IS NULL THEN RETURN NULL; END IF;
+  -- Template sebagian area menyimpan datetime teks ("26/10/2026 09:57", "04 Des 2026 10:39"):
+  -- leadtime hanya butuh jamnya, jadi ambil suffix HH:MM(:SS) di akhir teks.
+  IF v !~ '^\d{1,2}:\d{2}(:\d{2})?$' THEN
+    v := substring(v from '(\d{1,2}:\d{2}(:\d{2})?)$');
+    IF v IS NULL OR v !~ '^\d{1,2}:\d{2}(:\d{2})?$' THEN RETURN NULL; END IF;
+  END IF;
   BEGIN RETURN v::time; EXCEPTION WHEN OTHERS THEN RETURN NULL; END;
 END;
 $$;
@@ -791,18 +797,18 @@ WITH base AS (
     coalesce(nullif(l.checkpoints->>'Ritase ke', ''), coalesce(l.ritase_ke, '')) AS ritase,
     coalesce(l.checkpoints->>'PDC Muat', '') AS pdc_muat,
     coalesce(l.checkpoints->>'PDC Bongkar', '') AS pdc_bongkar,
-    public.fleetora_parse_time(l.checkpoints->>'Plan DCCP') AS outpool_plan,
-    public.fleetora_parse_time(coalesce(l.checkpoints->>'Actual OutPool', l.checkpoints->>'Actual Exit Pool')) AS outpool_actual,
-    public.fleetora_parse_time(l.checkpoints->>'In PDC') AS inpdc_actual,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Plan DCCP', l.checkpoints->>'PLAN', l.checkpoints->>'Plan Keluar Pool')) AS outpool_plan,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Actual OutPool', l.checkpoints->>'Actual Exit Pool', l.checkpoints->>'Actual Keluar Pool', l.checkpoints->>'Actual')) AS outpool_actual,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'In PDC', l.checkpoints->>'IN PDC', l.checkpoints->>'Actual Tiba PDC')) AS inpdc_actual,
     CASE WHEN nullif(btrim(coalesce(l.checkpoints->>'Selisih Waktu In PDC', '')), '') ~ '^-?\d+$'
               AND (l.checkpoints->>'Selisih Waktu In PDC')::int BETWEEN -720 AND 720
          THEN (l.checkpoints->>'Selisih Waktu In PDC')::int END AS inpdc_selisih,
-    public.fleetora_parse_time(l.checkpoints->>'Out PDC') AS outpdc_actual,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Out PDC', l.checkpoints->>'Actual Out PDC')) AS outpdc_actual,
     public.fleetora_parse_time(l.checkpoints->>'Jam Loading') AS loading_actual,
-    public.fleetora_parse_time(l.checkpoints->>'Plan (Unloading)') AS delivery_plan,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Plan (Unloading)', l.checkpoints->>'Plan Unloading')) AS delivery_plan,
     public.fleetora_parse_time(coalesce(l.checkpoints->>'Actual (Unloading)', l.checkpoints->>'Actual Unloading', l.checkpoints->>'Actual In Unloading', l.checkpoints->>'Jam Unloading')) AS delivery_actual,
     public.fleetora_parse_time(coalesce(l.checkpoints->>'Plan (BackToPool)', l.checkpoints->>'Plan BackToPool')) AS btp_plan,
-    public.fleetora_parse_time(coalesce(l.checkpoints->>'Actual (BackToPool)', l.checkpoints->>'Actual BackToPool')) AS btp_actual,
+    public.fleetora_parse_time(coalesce(l.checkpoints->>'Actual (BackToPool)', l.checkpoints->>'Actual BackToPool', l.checkpoints->>'Actual (Back To Pool)')) AS btp_actual,
     coalesce(nullif(l.status_info->>'Evaluasi OutPool', ''), nullif(l.status_info->>'Evaluasi Keluar Pool', '')) AS eval_outpool,
     nullif(btrim(coalesce(l.status_info->>'Evaluasi Kedatangan CC', '')), '') AS eval_delivery,
     coalesce(nullif(l.status_info->>'STATUS LEADTIME BACK TO POOL', ''), nullif(l.status_info->>'Status Leadtime Back To Pool', ''), nullif(l.status_info->>'Status Leadtime BackToPool', ''), nullif(l.status_info->>'Status LeadTime BackToPool', '')) AS eval_btp,
