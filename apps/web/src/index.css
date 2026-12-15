@@ -1777,6 +1777,68 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-lt-seg.is-delay { background: var(--danger); border-radius: 2px 2px 0 0; }
 .fleetora-lt-axis { display: flex; justify-content: space-between; margin-top: 8px; padding-inline: 4px; font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
+/* Landing pra-login: hero gelap charcoal/coral ala referensi, kartu statistik live */
+.fleetora-landing { display: flex; flex-direction: column; min-height: 100vh; background: #111211; color: #f4f4f1; }
+.fleetora-landing-nav { position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px clamp(20px, 3vw, 40px); }
+.fleetora-landing-menu { display: flex; gap: 4px; padding: 6px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 999px; background: rgba(255, 255, 255, .05); backdrop-filter: blur(8px); }
+.fleetora-landing-menu a { padding: 7px 16px; border-radius: 999px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #c9cac4; text-decoration: none; }
+.fleetora-landing-menu a:hover { background: rgba(255, 255, 255, .1); color: #ffffff; }
+.fleetora-landing-login { height: 42px; padding-inline: 22px; border-radius: 2px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.fleetora-landing-main { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 1440px; margin-inline: auto; padding-inline: clamp(20px, 3vw, 40px); }
+.fleetora-landing-hero { display: grid; grid-template-columns: minmax(340px, .9fr) 1.1fr; align-items: center; gap: 32px; flex: 1; padding-block: 20px 4px; }
+.fleetora-landing-kicker {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--accent);
+}
+.fleetora-landing-title { margin-top: 16px; font-family: Jost, Archivo, sans-serif; font-size: clamp(38px, 4.2vw, 60px); font-weight: 600; line-height: 1.06; letter-spacing: -.01em; color: #f4f4f1; }
+.fleetora-landing-sub { max-width: 46ch; margin-top: 18px; font-size: 14px; line-height: 1.65; color: #a6a7a1; }
+.fleetora-landing-cta { height: 48px; padding-inline: 26px; border-radius: 2px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.fleetora-landing-ghost { height: 48px; padding-inline: 20px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 2px; color: #f4f4f1; font-size: 12px; }
+.fleetora-landing-truck { display: block; width: 100%; height: auto; }
+.fleetora-landing-footrow { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; padding-block: 10px 22px; }
+.fleetora-landing-note {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; letter-spacing: .16em; line-height: 1.9; text-transform: uppercase; color: #c9cac4;
+}
+.fleetora-landing-note span { display: block; color: #7b7d77; }
+.fleetora-landing-stats { display: flex; gap: 14px; }
+.fleetora-landing-stat { position: relative; min-width: 190px; padding: 18px 20px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 14px; background: rgba(255, 255, 255, .05); backdrop-filter: blur(8px); }
+.fleetora-landing-stat::before, .fleetora-landing-stat::after {
+  content: ""; position: absolute; width: 4px; height: 4px; border-radius: 50%; background: rgba(255, 255, 255, .45);
+}
+.fleetora-landing-stat::before { top: 8px; right: 10px; }
+.fleetora-landing-stat::after { bottom: 8px; right: 10px; }
+.fleetora-landing-stat strong { display: block; font-family: Jost, Archivo, sans-serif; font-size: 38px; font-weight: 600; line-height: 1; color: #f4f4f1; font-variant-numeric: tabular-nums; }
+.fleetora-landing-stat span {
+  display: block; margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .12);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px; letter-spacing: .16em; text-transform: uppercase; color: #9a9b95;
+}
+.fleetora-landing-features { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid rgba(255, 255, 255, .12); }
+.fleetora-landing-features > *:not(:first-child) { border-left: 1px solid rgba(255, 255, 255, .12); }
+.fleetora-landing-feature { padding: 22px 20px 26px; }
+.fleetora-landing-feature-index {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px; letter-spacing: .14em; color: var(--accent);
+}
+.fleetora-landing-feature h2 { margin-top: 10px; font-family: Jost, Archivo, sans-serif; font-size: 18px; font-weight: 600; color: #f4f4f1; }
+.fleetora-landing-feature p { max-width: 30ch; margin-top: 8px; font-size: 12px; line-height: 1.6; color: #9a9b95; }
+.fleetora-landing-footer {
+  display: flex; justify-content: space-between; gap: 12px; padding: 16px 0 22px;
+  border-top: 1px solid rgba(255, 255, 255, .12);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #7b7d77;
+}
+@media (max-width: 900px) {
+  .fleetora-landing-menu { display: none; }
+  .fleetora-landing-hero { grid-template-columns: 1fr; gap: 8px; padding-top: 8px; }
+  .fleetora-landing-stats { width: 100%; }
+  .fleetora-landing-stat { flex: 1; min-width: 0; }
+  .fleetora-landing-features { grid-template-columns: 1fr 1fr; }
+  .fleetora-landing-features > * { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .12); }
+  .fleetora-landing-feature { padding: 18px 14px 20px 0; }
+}
+
 @media (max-width: 1120px) {
   .fleetora-topbar-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; }
   .fleetora-main-nav { gap: 0; }

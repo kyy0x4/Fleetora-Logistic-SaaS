@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { KeyRound, LoaderCircle, LogIn, Mail } from 'lucide-react'
+import { ArrowLeft, KeyRound, LoaderCircle, LogIn, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -42,7 +42,7 @@ function mapAuthError(message: string): string {
   return message
 }
 
-export function LoginPage({ onDemoBypass }: { onDemoBypass: () => void }) {
+export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; onBack?: () => void }) {
   const [email, setEmail] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [fieldErrors, setFieldErrors] = React.useState<FieldErrors>({})
@@ -189,6 +189,11 @@ export function LoginPage({ onDemoBypass }: { onDemoBypass: () => void }) {
             <p className="text-center text-[10px] leading-4 text-[var(--text-soft)]">
               Akun mengikuti Supabase Auth perusahaan (role owner/senior/staff/viewer di database).
             </p>
+            {onBack && (
+              <Button type="button" variant="ghost" size="sm" className="w-full" onClick={onBack}>
+                <ArrowLeft size={13} aria-hidden="true" /> Kembali ke beranda
+              </Button>
+            )}
           </form>
         </CardContent>
       </Card>

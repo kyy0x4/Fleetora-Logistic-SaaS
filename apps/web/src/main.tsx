@@ -24,6 +24,7 @@ import {
 import { FleetoraScreen } from '@/components/screens'
 import { DashboardAnalytics } from '@/components/dashboard/dashboard-analytics'
 import { LoginPage, hasDemoBypass, setDemoBypass } from '@/components/login-page'
+import { LandingPage } from '@/components/landing-page'
 import { supabase } from '@/lib/supabase'
 import {
   useDashboardEcoActivities,
@@ -228,6 +229,12 @@ function App() {
   }, [])
 
   const needsLogin = !!supabase && authChecked && !sessionUser && !demoBypass
+  const [showLoginForm, setShowLoginForm] = React.useState(false)
+
+  // Landing dulu sebelum login; setelah masuk/keluar lagi, tampilkan landing lagi.
+  React.useEffect(() => {
+    if (!needsLogin) setShowLoginForm(false)
+  }, [needsLogin])
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false)
   const [selectedTripId, setSelectedTripId] = React.useState<string | null>(null)
   const [leadtimeRange, setLeadtimeRange] = React.useState<LeadtimeRange>('Minggu')
@@ -471,14 +478,17 @@ function App() {
   }
 
   if (needsLogin) {
+    const enterDemoBypass = () => {
+      setDemoBypass(true)
+      setDemoBypassState(true)
+    }
     return (
       <div className="fleetora-shell" data-theme={theme}>
-        <LoginPage
-          onDemoBypass={() => {
-            setDemoBypass(true)
-            setDemoBypassState(true)
-          }}
-        />
+        {showLoginForm ? (
+          <LoginPage onDemoBypass={enterDemoBypass} onBack={() => setShowLoginForm(false)} />
+        ) : (
+          <LandingPage onLogin={() => setShowLoginForm(true)} onDemoBypass={enterDemoBypass} />
+        )}
       </div>
     )
   }
