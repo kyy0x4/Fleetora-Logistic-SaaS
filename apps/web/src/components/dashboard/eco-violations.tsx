@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import {
-  ArrowUpRight, ChevronRight, CornerUpRight, Gauge, Hand, Leaf, OctagonAlert, Zap,
+  ArrowUpRight, ChevronRight, CornerUpRight, Gauge, Hand, Leaf, OctagonAlert, Search, Zap,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -28,7 +28,12 @@ type Filter = 'semua' | 'KRITIS' | 'PERINGATAN' | 'RINGAN'
 export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
   const prefersReducedMotion = useReducedMotion()
   const [filter, setFilter] = React.useState<Filter>('semua')
+  const [query, setQuery] = React.useState('')
   const { rows, live, total30d, loading } = useEcoViolations(filter)
+  const term = query.trim().toLowerCase()
+  const filteredRows = term
+    ? rows.filter((v) => `${v.driver} ${v.plate} ${v.typeLabel} ${v.location} ${v.detail} ${v.id}`.toLowerCase().includes(term))
+    : rows
   const kritis = ecoViolationsData.filter((v) => v.severity === 'KRITIS').length
 
   const colorOf = (key: EcoCategoryKey) => ecoBreakdownData.find((c) => c.key === key)?.colorVar ?? 'var(--accent)'
@@ -50,6 +55,16 @@ export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
             Pelanggaran terbaru dari sensor smartphone · klik baris untuk membuka riwayat eco driving
           </CardDescription>
         </div>
+        <div className="flex flex-col items-end gap-2">
+        <label className="fleetora-search-field">
+          <Search size={13} aria-hidden="true" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Cari driver, plat, lokasi…"
+            aria-label="Cari pelanggaran eco driving"
+          />
+        </label>
         <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
           <TabsList aria-label="Filter tingkat keparahan pelanggaran" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
             <TabsTrigger value="semua">Semua</TabsTrigger>
@@ -58,6 +73,7 @@ export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
             <TabsTrigger value="RINGAN">Ringan</TabsTrigger>
           </TabsList>
         </Tabs>
+        </div>
       </CardHeader>
 
       <CardContent className="px-2 pb-2 sm:px-3">
@@ -80,7 +96,7 @@ export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
                 </li>
               ))}
             </>
-          ) : rows.map((v, i) => {
+          ) : filteredRows.map((v, i) => {
             const Icon = CATEGORY_ICONS[v.category]
             return (
               <motion.li
@@ -117,11 +133,11 @@ export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
               </motion.li>
             )
           })}
-          {!loading && rows.length === 0 && (
+          {!loading && filteredRows.length === 0 && (
             <li className="fleetora-violations-empty">
               <Leaf size={18} aria-hidden="true" />
-              <b>Tidak ada pelanggaran {filter.toLowerCase()} pada daftar demo ini.</b>
-              <small>Coba filter lain atau buka riwayat lengkap Eco Driving.</small>
+              <b>{term ? 'Tidak ada yang cocok dengan pencarian.' : `Tidak ada pelanggaran ${filter.toLowerCase()} pada daftar demo ini.`}</b>
+              <small>{term ? 'Coba kata kunci lain.' : 'Coba filter lain atau buka riwayat lengkap Eco Driving.'}</small>
             </li>
           )}
         </ul>
@@ -131,8 +147,8 @@ export function EcoViolationsCard({ onOpen }: { onOpen: () => void }) {
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
         <p className="fleetora-violations-foot-note">
           {live
-            ? <>Menampilkan <b>{rows.length}</b> pelanggaran · {total30d} event · 30 hari terakhir · WIB</>
-            : <>Menampilkan <b>{rows.length}</b> dari 128 event · periode 09 Des 2026 · WIB</>}
+            ? <>Menampilkan <b>{filteredRows.length}</b> pelanggaran · {total30d} event · 30 hari terakhir · WIB</>
+            : <>Menampilkan <b>{filteredRows.length}</b> dari 128 event · periode 09 Des 2026 · WIB</>}
         </p>
         <button type="button" className="fleetora-eco-detail-link" onClick={onOpen}>
           Buka riwayat Eco Driving <ArrowUpRight size={13} aria-hidden="true" />

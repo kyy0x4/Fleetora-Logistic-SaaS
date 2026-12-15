@@ -102,7 +102,9 @@ export function LandingPage({
 
         <header className="fleetora-landing-nav">
           <a href="#" className="flex items-center" aria-label="KMDI Logistics — beranda">
-            <img src="/logo-kline.png" alt="KMDI Logistics" className="h-9 w-auto" />
+            <span className="fleetora-landing-logo-chip">
+              <img src="/logo-kline.png" alt="KMDI Logistics" className="h-8 w-auto" />
+            </span>
           </a>
           <nav className="fleetora-landing-links" aria-label="Navigasi beranda">
             <a href="#fitur">Fitur</a>

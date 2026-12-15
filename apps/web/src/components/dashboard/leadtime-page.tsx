@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { OctagonAlert, PackageCheck, Truck, Undo2, Warehouse, X } from 'lucide-react'
+import { OctagonAlert, PackageCheck, Search, Truck, Undo2, Warehouse, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Bar, BarChart, CartesianGrid, LabelList, Rectangle, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { Badge } from '@/components/ui/badge'
@@ -169,6 +169,12 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
   const [activeProcess, setActiveProcess] = React.useState<ProcessFilter>('semua')
   const [activeReason, setActiveReason] = React.useState<string | null>(null)
   const [trendHover, setTrendHover] = React.useState<number | null>(null)
+  const [tripQueryInput, setTripQueryInput] = React.useState('')
+  const [tripSearch, setTripSearch] = React.useState('')
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setTripSearch(tripQueryInput.trim()), 300)
+    return () => window.clearTimeout(t)
+  }, [tripQueryInput])
   const prefersReducedMotion = useReducedMotion()
 
   // Fade-in stagger per batang + redup batang lain saat hover (pola Planning/Eco Driving)
@@ -208,7 +214,7 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
   const start = mode === 'daily' ? (dayFrom <= dayTo ? dayFrom : dayTo) : monthStart
   const end = mode === 'daily' ? (dayFrom <= dayTo ? dayTo : dayFrom) : monthEnd
   const rangeLabel = start === end ? formatDayShort(start) : `${formatDayShort(start)} – ${formatDayShort(end)}`
-  const hasActiveFilters = area !== 'semua' || activeProcess !== 'semua' || activeReason !== null
+  const hasActiveFilters = area !== 'semua' || activeProcess !== 'semua' || activeReason !== null || tripSearch !== ''
 
   const filters: LeadtimePageFilters = React.useMemo(
     () => ({ start, end, area, process: activeProcess, reason: activeReason ?? undefined }),
@@ -220,7 +226,7 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
   const { points: trendPoints, loading: trendLoading } = useLeadtimeDailyTrend(filters)
   const { rows: reasonRows, loading: reasonsLoading } = useLeadtimeReasons(filters)
   const { rows: fleetRows, loading: fleetLoading } = useLeadtimeFleetPlanning(filters)
-  const { rows: tripRows, total: tripTotal, loading: tripsLoading, loadMore } = useLeadtimeTrips(filters)
+  const { rows: tripRows, total: tripTotal, loading: tripsLoading, loadMore } = useLeadtimeTrips({ ...filters, search: tripSearch || undefined })
   const areaOptions = useLeadtimeAreas()
 
   const showOfflineBanner = !processLoading && !processLive
@@ -230,6 +236,8 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
   }, [])
 
   const resetFilters = React.useCallback(() => {
+    setTripQueryInput('')
+    setTripSearch('')
     setArea('semua')
     setActiveProcess('semua')
     setActiveReason(null)
@@ -649,7 +657,18 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
                     : `Hanya trip yang delay pada proses ${LT_PROCESS_LABEL[activeProcess]} · klik kartu proses lain untuk mengganti fokus`}
               </CardDescription>
             </div>
-            <Badge variant="neutral">{rangeLabel}</Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="fleetora-search-field">
+                <Search size={13} aria-hidden="true" />
+                <input
+                  value={tripQueryInput}
+                  onChange={(e) => setTripQueryInput(e.target.value)}
+                  placeholder="Cari plat, driver, ritase…"
+                  aria-label="Cari trip leadtime"
+                />
+              </label>
+              <Badge variant="neutral">{rangeLabel}</Badge>
+            </div>
           </CardHeader>
           <CardContent className="px-2 pb-2 sm:px-3">
             <div className="fleetora-table-wrap" style={{ border: 0, background: 'transparent' }}>

@@ -667,12 +667,13 @@ END;
 $$;
 
 -- RPC: daftar rencana perjalanan (tabel planning) + total terfilter
+DROP FUNCTION IF EXISTS public.fleetora_planning_trips(date, date, int, text, uuid, text, text, text, int, int, int);
 CREATE OR REPLACE FUNCTION public.fleetora_planning_trips(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL, p_search text DEFAULT NULL,
   p_limit int DEFAULT 10, p_offset int DEFAULT 0
 )
-RETURNS TABLE(id text, tanggal date, nopol text, driver text, shift text, ritase text, tujuan text,
+RETURNS TABLE(id text, tanggal date, nopol text, driver text, driver_id uuid, shift text, ritase text, tujuan text,
               pdc_muat text, area text, plan_dccp time, actual_outpool time, deviasi_menit int,
               status text, total_count bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -722,6 +723,14 @@ BEGIN
       OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
       OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
     AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam)
+    AND (p_search IS NULL OR coalesce(t.no_polisi, '') ILIKE '%' || p_search || '%'
+      OR coalesce(d.name, '') ILIKE '%' || p_search || '%'
+      OR coalesce(t.pdc_bongkar, '') ILIKE '%' || p_search || '%'
+      OR coalesce(t.pdc_muat, '') ILIKE '%' || p_search || '%'
+      OR coalesce(t.ritase_no, '') ILIKE '%' || p_search || '%'
+      OR coalesce(t.area, '') ILIKE '%' || p_search || '%'
+      OR coalesce(t.shift, '') ILIKE '%' || p_search || '%'
+      OR t.id ILIKE '%' || p_search || '%')
   ORDER BY t.tanggal DESC, t.plan_dccp ASC NULLS LAST, t.no_polisi ASC
   LIMIT greatest(coalesce(p_limit, 10), 1)
   OFFSET greatest(coalesce(p_offset, 0), 0);
@@ -735,7 +744,7 @@ GRANT EXECUTE ON FUNCTION public.fleetora_planning_ritase_stats(date, date, int,
 GRANT EXECUTE ON FUNCTION public.fleetora_planning_hourly(date, date, int, text, uuid, text, text, text, int) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_armada(date, date, int, text, uuid, text, text, text, int, int) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_drivers(date, date, int, text, uuid, text, text, text, int, int) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_trips(date, date, int, text, uuid, text, text, text, int, int, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_trips(date, date, int, text, uuid, text, text, text, int, text, int, int) TO anon, authenticated;
 
 -- ===========================================================================
 -- Leadtime page (tabel leadtimes: checkpoints/status_info JSONB ternormalisasi)
@@ -975,8 +984,9 @@ $$;
 -- RPC: tabel detail leadtime (pagination)
 DROP FUNCTION IF EXISTS public.fleetora_lt_trips(date, date, text, int, int);
 DROP FUNCTION IF EXISTS public.fleetora_lt_trips(date, date, text, text, int, int);
+DROP FUNCTION IF EXISTS public.fleetora_lt_trips(date, date, text, text, text, int, int);
 CREATE OR REPLACE FUNCTION public.fleetora_lt_trips(
-  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL, p_process text DEFAULT NULL, p_reason text DEFAULT NULL,
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL, p_process text DEFAULT NULL, p_reason text DEFAULT NULL, p_search text DEFAULT NULL,
   p_limit int DEFAULT 10, p_offset int DEFAULT 0
 )
 RETURNS TABLE(id text, tanggal date, area text, nopol text, driver text, shift text, ritase text,
@@ -1011,6 +1021,19 @@ BEGIN
   FROM public.fleetora_lt_parsed p
   WHERE p.tanggal BETWEEN v_start AND v_end
     AND (p_area IS NULL OR p.area = p_area)
+    AND (p_search IS NULL
+      OR coalesce(p.nopol, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.driver, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.pdc_muat, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.pdc_bongkar, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.ritase, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.area, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.shift, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.keterangan, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.rd_outpool, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.rd_inpdc, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.rd_delivery, '') ILIKE '%' || p_search || '%'
+      OR coalesce(p.rd_btp, '') ILIKE '%' || p_search || '%')
     AND (p_process IS NULL
       OR (p_process = 'OUTPOOL' AND (p.eval_outpool = 'Delay' OR (p.eval_outpool IS NULL AND public.fleetora_dev_minutes(p.outpool_plan, p.outpool_actual) > 15)))
       OR (p_process = 'IN_PDC' AND public.fleetora_dev_minutes(p.inpdc_plan, p.inpdc_actual) > 15)
@@ -1096,7 +1119,7 @@ $$;
 GRANT EXECUTE ON FUNCTION public.fleetora_lt_processes(date, date, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_lt_reasons(date, date, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_lt_trend(date, date, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_lt_trips(date, date, text, text, text, int, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_lt_trips(date, date, text, text, text, text, int, int) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_journal_trips(date, date, text, text, text, text, uuid, int) TO anon, authenticated;
 
 -- RPC: Fleet Planning leadtime (plan vs aktual ritase yang sudah delivery, per area)

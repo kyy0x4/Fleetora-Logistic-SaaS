@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { Gauge, OctagonAlert, Route, Timer, Truck, UserRound, X } from 'lucide-react'
+import { Gauge, OctagonAlert, Route, Search, Timer, Truck, UserRound, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -497,6 +497,13 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
     setRitase((prev) => (prev === value ? 'semua' : value))
   }, [])
 
+  const [tripQueryInput, setTripQueryInput] = React.useState('')
+  const [tripSearch, setTripSearch] = React.useState('')
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setTripSearch(tripQueryInput.trim()), 300)
+    return () => window.clearTimeout(t)
+  }, [tripQueryInput])
+
   const filters: PlanningFilters = React.useMemo(
     () => ({ start, end, armada, driver, tujuan, ritase, status: statusFilter, jam: jamFilter }),
     [start, end, armada, driver, tujuan, ritase, statusFilter, jamFilter],
@@ -505,7 +512,7 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
   const spanDays = Math.max(1, Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1)
   const hasActiveFilters =
     armada !== 'semua' || driver !== 'semua' || tujuan !== 'semua' || ritase !== 'semua' ||
-    statusFilter !== 'semua' || jamFilter !== null
+    statusFilter !== 'semua' || jamFilter !== null || tripSearch !== ''
 
   const { kpi, live: kpiLive, loading: kpiLoading } = usePlanningKpi(filters)
   const { points, live: trendLive, loading: trendLoading } = usePlanningTrend(filters)
@@ -519,12 +526,14 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
   const { items: hourlyItems, loading: hourlyLoading } = usePlanningHourly(filters)
   const { items: topArmada, live: armadaLive, loading: armadaLoading } = usePlanningTopArmada(filters)
   const { items: topDrivers, live: driversLive, loading: driversLoading } = usePlanningTopDrivers(filters)
-  const { rows: tripRows, total: tripTotal, loading: tripsLoading, loadMore } = usePlanningTrips(filters)
+  const { rows: tripRows, total: tripTotal, loading: tripsLoading, loadMore } = usePlanningTrips({ ...filters, search: tripSearch || undefined })
   const options = usePlanningOptions()
   const live = kpiLive || trendLive || armadaLive || driversLive
   const showOfflineBanner = !kpiLoading && !live
 
   const resetFilters = React.useCallback(() => {
+    setTripQueryInput('')
+    setTripSearch('')
     setArmada('semua')
     setDriver('semua')
     setTujuan('semua')
@@ -924,7 +933,18 @@ export function PlanningPage({ onNotify }: { onNavigate?: (name: string) => void
               Daftar ritase sesuai filter · plan vs aktual outpool · klik muat lebih banyak untuk paging
             </CardDescription>
           </div>
-          <Badge variant="neutral">{rangeLabel}</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="fleetora-search-field">
+              <Search size={13} aria-hidden="true" />
+              <input
+                value={tripQueryInput}
+                onChange={(e) => setTripQueryInput(e.target.value)}
+                placeholder="Cari plat, driver, tujuan…"
+                aria-label="Cari rencana perjalanan"
+              />
+            </label>
+            <Badge variant="neutral">{rangeLabel}</Badge>
+          </div>
         </CardHeader>
         <CardContent className="px-2 pb-2 sm:px-3">
           <div className="fleetora-table-wrap" style={{ border: 0, background: 'transparent' }}>

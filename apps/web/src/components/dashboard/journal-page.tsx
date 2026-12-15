@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { Check, Clock3, OctagonAlert, X } from 'lucide-react'
+import { Check, Clock3, OctagonAlert, Search, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -119,6 +119,7 @@ export function JournalTripPage({ onNotify }: { onNavigate?: (name: string) => v
   const [area, setArea] = React.useState('semua')
   const [ritase, setRitase] = React.useState('semua')
   const [vehicle, setVehicle] = React.useState<VehicleSelection | null>(null)
+  const [listSearch, setListSearch] = React.useState('')
   const [selectedTripId, setSelectedTripId] = React.useState<string | null>(null)
 
   const start = dateFrom <= dateTo ? dateFrom : dateTo
@@ -155,9 +156,17 @@ export function JournalTripPage({ onNotify }: { onNavigate?: (name: string) => v
     ? Math.round((devUnloadingValues.reduce((s, v) => s + v, 0) / devUnloadingValues.length) * 10) / 10
     : null
   const totalTrips = vehicles[0]?.total_trips ?? total
+  const searchTerm = listSearch.trim().toLowerCase()
+  const filteredVehicles = searchTerm
+    ? vehicles.filter((v) => `${v.nopol} ${v.driver}`.toLowerCase().includes(searchTerm))
+    : vehicles
+  const filteredTrips = searchTerm
+    ? rows.filter((r) => `${r.nopol} ${r.driver} ${r.ritase} ${r.pdc_muat} ${r.pdc_bongkar} ${r.shift} ${r.area}`.toLowerCase().includes(searchTerm))
+    : rows
   const listKey = `${start}|${end}|${shift}|${area}|${ritase}|${vehicle?.key ?? 'all'}`
 
   const resetFilters = React.useCallback(() => {
+    setListSearch('')
     setShift('semua')
     setArea('semua')
     setRitase('semua')
@@ -259,6 +268,15 @@ export function JournalTripPage({ onNotify }: { onNavigate?: (name: string) => v
           options={[{ value: 'semua', label: 'Semua ritase' }, ...options.ritases]}
           size="sm"
         />
+        <label className="fleetora-search-field">
+          <Search size={13} aria-hidden="true" />
+          <input
+            value={listSearch}
+            onChange={(e) => setListSearch(e.target.value)}
+            placeholder="Cari plat / driver / ritase…"
+            aria-label="Cari armada atau ritase"
+          />
+        </label>
         {vehicle && (
           <span className="fleetora-actchip">
             <span>{vehicle.nopol} · {vehicle.driverName}</span>
@@ -296,7 +314,7 @@ export function JournalTripPage({ onNotify }: { onNavigate?: (name: string) => v
                 <CardTitle className="text-[15px]">Armada / Driver</CardTitle>
                 <CardDescription className="mt-1.5">Klik untuk melihat ritase-nya</CardDescription>
               </div>
-              <Badge variant="neutral">{vehicles.length.toLocaleString('id-ID')} unit</Badge>
+              <Badge variant="neutral">{filteredVehicles.length.toLocaleString('id-ID')} unit</Badge>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col px-2 pb-3">
               <div className="fleetora-journal-scroll" role="listbox" aria-label="Daftar armada dan driver" key={`vehicles-${listKey}`}>
@@ -305,13 +323,13 @@ export function JournalTripPage({ onNotify }: { onNavigate?: (name: string) => v
                     <div className="fleetora-skeleton fleetora-skeleton-line" />
                     <div className="fleetora-skeleton fleetora-skeleton-line is-short" style={{ marginTop: 8 }} />
                   </div>
-                ) : vehicles.length === 0 ? (
+                ) : filteredVehicles.length === 0 ? (
                   <p className="fleetora-violations-empty">
-                    <b>Tidak ada armada.</b>
-                    <small>Coba rentang tanggal atau filter lain.</small>
+                    <b>{searchTerm && vehicles.length > 0 ? 'Tidak ada yang cocok.' : 'Tidak ada armada.'}</b>
+                    <small>{searchTerm && vehicles.length > 0 ? 'Coba kata kunci pencarian lain.' : 'Coba rentang tanggal atau filter lain.'}</small>
                   </p>
                 ) : (
-                  vehicles.map((v, i) => {
+                  filteredVehicles.map((v, i) => {
                     const key = vehicleKeyOf(v)
                     const isActive = vehicle?.key === key
                     return (
@@ -355,7 +373,7 @@ export function JournalTripPage({ onNotify }: { onNavigate?: (name: string) => v
                   {vehicle ? `${vehicle.driverName} · klik ritase untuk jurnalnya` : 'Trip terbaru semua armada · klik untuk detail'}
                 </CardDescription>
               </div>
-              <Badge variant="neutral">{rows.length.toLocaleString('id-ID')} trip</Badge>
+              <Badge variant="neutral">{filteredTrips.length.toLocaleString('id-ID')} trip</Badge>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col px-2 pb-3">
               <div className="fleetora-journal-scroll" role="listbox" aria-label="Daftar ritase trip" key={`trips-${listKey}`}>
@@ -364,13 +382,13 @@ export function JournalTripPage({ onNotify }: { onNavigate?: (name: string) => v
                     <div className="fleetora-skeleton fleetora-skeleton-line" />
                     <div className="fleetora-skeleton fleetora-skeleton-line is-short" style={{ marginTop: 8 }} />
                   </div>
-                ) : rows.length === 0 ? (
+                ) : filteredTrips.length === 0 ? (
                   <p className="fleetora-violations-empty">
-                    <b>Tidak ada ritase.</b>
-                    <small>Armada ini tidak punya ritase pada filter tersebut.</small>
+                    <b>{searchTerm && rows.length > 0 ? 'Tidak ada yang cocok.' : 'Tidak ada ritase.'}</b>
+                    <small>{searchTerm && rows.length > 0 ? 'Coba kata kunci pencarian lain.' : 'Armada ini tidak punya ritase pada filter tersebut.'}</small>
                   </p>
                 ) : (
-                  rows.map((row, i) => {
+                  filteredTrips.map((row, i) => {
                     const isSelected = selected?.id === row.id
                     return (
                       <motion.button

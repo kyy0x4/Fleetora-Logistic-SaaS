@@ -626,6 +626,8 @@ export function useViolationLogs(filters: ViolationLogFilters): {
 export type PlanningStatusFilter = 'semua' | 'ONTIME' | 'LATE'
 
 export interface PlanningFilters extends EcoQueryParams {
+  /** Pencarian teks bebas khusus tabel rencana perjalanan (server-side). */
+  search?: string
   armada?: string
   driver?: string
   tujuan?: string
@@ -1039,6 +1041,8 @@ export function usePlanningTrips(filters: PlanningFilters): {
         const hour = row.actual_outpool ? Number.parseInt(row.actual_outpool.slice(0, 2), 10) : NaN
         if (hour !== f.jam) return false
       }
+      const term = f.search?.trim().toLowerCase() ?? ''
+      if (term && !`${row.id} ${row.nopol} ${row.driver} ${row.ritase} ${row.tujuan} ${row.pdc_muat} ${row.area} ${row.shift} ${row.status}`.toLowerCase().includes(term)) return false
       return true
     })
     setRows((prev) => (append ? [...prev, ...filtered.slice(offset, offset + pageSize)] : filtered.slice(0, pageSize)))
@@ -1056,6 +1060,7 @@ export function usePlanningTrips(filters: PlanningFilters): {
         }
         const { data, error } = await db()!.rpc('fleetora_planning_trips', {
           ...planningRpcParams(filtersRef.current),
+          p_search: filtersRef.current.search?.trim() ? filtersRef.current.search.trim() : null,
           p_limit: pageSize,
           p_offset: offset,
         })
@@ -1098,6 +1103,8 @@ export interface LeadtimePageFilters {
   process?: string
   /** Cross-filter reason delay dari chart Reason Delay. */
   reason?: string
+  /** Pencarian teks bebas khusus tabel detail trip (server-side). */
+  search?: string
 }
 
 function ltRpcParams(filters: LeadtimePageFilters) {
@@ -1226,8 +1233,16 @@ export function useLeadtimeTrips(filters: LeadtimePageFilters): {
             : r.rd_outpool === f.reason || r.rd_inpdc === f.reason || r.rd_delivery === f.reason || r.rd_btp === f.reason,
         )
       : afterProcess
-    setRows((prev) => (append ? [...prev, ...filtered.slice(offset, offset + pageSize)] : filtered.slice(0, pageSize)))
-    setTotal(filtered.length)
+    const term = f.search?.trim().toLowerCase() ?? ''
+    const searched = term
+      ? filtered.filter((r) =>
+          `${r.id} ${r.nopol} ${r.driver} ${r.ritase} ${r.area} ${r.shift} ${r.pdc_muat} ${r.pdc_bongkar} ${r.keterangan ?? ''} ${r.rd_outpool ?? ''} ${r.rd_inpdc ?? ''} ${r.rd_delivery ?? ''} ${r.rd_btp ?? ''}`
+            .toLowerCase()
+            .includes(term),
+        )
+      : filtered
+    setRows((prev) => (append ? [...prev, ...searched.slice(offset, offset + pageSize)] : searched.slice(0, pageSize)))
+    setTotal(searched.length)
     setLive(false)
   }, [])
 
@@ -1244,6 +1259,7 @@ export function useLeadtimeTrips(filters: LeadtimePageFilters): {
           ...ltRpcParams(f),
           p_process: f.process && f.process !== 'semua' ? f.process : null,
           p_reason: f.reason && f.reason !== 'semua' ? f.reason : null,
+          p_search: f.search?.trim() ? f.search.trim() : null,
           p_limit: pageSize,
           p_offset: offset,
         })

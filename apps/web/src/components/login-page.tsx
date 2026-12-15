@@ -92,9 +92,23 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
         />
       </div>
 
-      <div className="flex items-center justify-center p-6 sm:p-10">
+      <div className="relative flex items-center justify-center overflow-hidden p-6 sm:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(520px 320px at 85% 8%, rgba(243,141,104,.20), transparent 65%), radial-gradient(460px 300px at 8% 92%, color-mix(in srgb, var(--text-primary) 10%, transparent), transparent 65%)',
+          }}
+        />
         <motion.div
-          className="w-full max-w-[380px]"
+          className="relative w-full max-w-[380px] rounded-[28px] p-7 sm:p-8"
+          style={{
+            background: 'linear-gradient(135deg, color-mix(in srgb, var(--text-primary) 10%, transparent), color-mix(in srgb, var(--text-primary) 4%, transparent))',
+            border: '1px solid color-mix(in srgb, var(--text-primary) 18%, transparent)',
+            backdropFilter: 'blur(18px) saturate(1.4)',
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,.22), 0 24px 48px rgba(0,0,0,.18)',
+          }}
           initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: prefersReducedMotion ? 0.01 : 0.5, delay: prefersReducedMotion ? 0 : 0.12, ease: [0.22, 1, 0.36, 1] }}
@@ -123,7 +137,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
                 placeholder="nama@perusahaan.co.id"
                 aria-invalid={Boolean(fieldErrors.email)}
                 aria-describedby={fieldErrors.email ? 'fleetora-login-email-error' : undefined}
-                className={`h-11 rounded-[6px]${fieldErrors.email ? ' fleetora-login-input-invalid' : ''}`}
+                className={`h-11 rounded-[12px] bg-[color-mix(in_srgb,var(--text-primary)_6%,transparent)] backdrop-blur-sm${fieldErrors.email ? ' fleetora-login-input-invalid' : ''}`}
               />
               {fieldErrors.email && (
                 <p id="fleetora-login-email-error" className="fleetora-login-fieldnote is-error" role="alert">
@@ -166,7 +180,7 @@ export function LoginPage({ onDemoBypass, onBack }: { onDemoBypass: () => void; 
                     .filter(Boolean)
                     .join(' ') || undefined
                 }
-                className={`h-11 rounded-[6px]${fieldErrors.password ? ' fleetora-login-input-invalid' : ''}`}
+                className={`h-11 rounded-[12px] bg-[color-mix(in_srgb,var(--text-primary)_6%,transparent)] backdrop-blur-sm${fieldErrors.password ? ' fleetora-login-input-invalid' : ''}`}
               />
               {fieldErrors.password && (
                 <p id="fleetora-login-password-error" className="fleetora-login-fieldnote is-error" role="alert">
