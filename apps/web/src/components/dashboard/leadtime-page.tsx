@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { OctagonAlert, PackageCheck, Truck, Undo2, Warehouse, X } from 'lucide-react'
-import { motion } from 'motion/react'
-import { Bar, BarChart, CartesianGrid, Cell, LabelList, XAxis, YAxis } from 'recharts'
+import { motion, useReducedMotion } from 'motion/react'
+import { Bar, BarChart, CartesianGrid, LabelList, Rectangle, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -169,6 +169,41 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
   const [activeProcess, setActiveProcess] = React.useState<ProcessFilter>('semua')
   const [activeReason, setActiveReason] = React.useState<string | null>(null)
   const [trendHover, setTrendHover] = React.useState<number | null>(null)
+  const prefersReducedMotion = useReducedMotion()
+
+  // Fade-in stagger per batang + redup batang lain saat hover (pola Planning/Eco Driving)
+  const renderTrendShape = (props: BarShapeProps) => (
+    <motion.g
+      key={`trend-seg-${props.index}`}
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: trendHover === null || trendHover === props.index ? 1 : 0.35 }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(props.index, 24) * 0.015 }}
+    >
+      <Rectangle
+        x={props.x} y={props.y} width={props.width} height={props.height}
+        radius={props.radius} fill={props.fill} isAnimationActive={false}
+        onClick={props.onClick} onMouseEnter={props.onMouseEnter} onMouseLeave={props.onMouseLeave}
+      />
+    </motion.g>
+  )
+
+  const renderReasonShape = (props: BarShapeProps) => {
+    const active = activeReason === null || reasonChartData[props.index]?.reason === activeReason
+    return (
+      <motion.g
+        key={`reason-seg-${props.index}`}
+        initial={prefersReducedMotion ? false : { opacity: 0 }}
+        animate={{ opacity: active ? 1 : 0.3 }}
+        transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(props.index, 24) * 0.015 }}
+      >
+        <Rectangle
+          x={props.x} y={props.y} width={props.width} height={props.height}
+          radius={props.radius} fill={props.fill} isAnimationActive={false}
+          onClick={props.onClick} onMouseEnter={props.onMouseEnter} onMouseLeave={props.onMouseLeave}
+        />
+      </motion.g>
+    )
+  }
 
   const start = mode === 'daily' ? (dayFrom <= dayTo ? dayFrom : dayTo) : monthStart
   const end = mode === 'daily' ? (dayFrom <= dayTo ? dayTo : dayFrom) : monthEnd
@@ -523,29 +558,20 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
                       }
                     />
                     <Bar
-                      dataKey="advance" name="Advance" stackId="status" fill="var(--color-advance)" maxBarSize={36} animationDuration={700}
+                      dataKey="advance" name="Advance" stackId="status" fill="var(--color-advance)" maxBarSize={36} isAnimationActive={false}
+                      shape={renderTrendShape}
                       onMouseEnter={(_, index) => setTrendHover(index)}
-                    >
-                      {chartData.map((_, i) => (
-                        <Cell key={`adv-${i}`} fillOpacity={trendHover === null || trendHover === i ? 1 : 0.35} />
-                      ))}
-                    </Bar>
+                    />
                     <Bar
-                      dataKey="ontime" name="On-time" stackId="status" fill="var(--color-ontime)" maxBarSize={36} animationDuration={700}
+                      dataKey="ontime" name="On-time" stackId="status" fill="var(--color-ontime)" maxBarSize={36} isAnimationActive={false}
+                      shape={renderTrendShape}
                       onMouseEnter={(_, index) => setTrendHover(index)}
-                    >
-                      {chartData.map((_, i) => (
-                        <Cell key={`ont-${i}`} fillOpacity={trendHover === null || trendHover === i ? 1 : 0.35} />
-                      ))}
-                    </Bar>
+                    />
                     <Bar
-                      dataKey="delay" name="Delay" stackId="status" fill="var(--color-delay)" radius={[5, 5, 0, 0]} maxBarSize={36} animationDuration={700}
+                      dataKey="delay" name="Delay" stackId="status" fill="var(--color-delay)" radius={[5, 5, 0, 0]} maxBarSize={36} isAnimationActive={false}
+                      shape={renderTrendShape}
                       onMouseEnter={(_, index) => setTrendHover(index)}
-                    >
-                      {chartData.map((_, i) => (
-                        <Cell key={`del-${i}`} fillOpacity={trendHover === null || trendHover === i ? 1 : 0.35} />
-                      ))}
-                    </Bar>
+                    />
                   </BarChart>
                 </ChartContainer>
               )}
@@ -582,23 +608,18 @@ export function LeadtimePage({ onNotify }: { onNavigate?: (name: string) => void
                     />
                     <Bar
                       dataKey="total"
+                      isAnimationActive={false}
                       name="Trip"
                       fill="var(--color-total)"
                       radius={[0, 6, 6, 0]}
                       barSize={16}
                       style={{ cursor: 'pointer' }}
+                      shape={renderReasonShape}
                       onClick={(_data, index) => {
                         const reason = reasonChartData[index]?.reason
                         if (reason) setActiveReason((prev) => (prev === reason ? null : reason))
                       }}
                     >
-                      {reasonChartData.map((entry) => (
-                        <Cell
-                          key={entry.reason}
-                          fill="var(--color-total)"
-                          fillOpacity={activeReason === null || activeReason === entry.reason ? 1 : 0.3}
-                        />
-                      ))}
                       <LabelList
                         dataKey="total"
                         position="right"
