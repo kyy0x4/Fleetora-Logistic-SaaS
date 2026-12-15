@@ -73,6 +73,10 @@ button { cursor: pointer; }
   --danger: #e47864;
   --info: #9cb5c8;
   --ring: #f38d68;
+  --eco-overspeed: #e5484d;
+  --eco-akselerasi: #5b9cf5;
+  --eco-pengereman: #f2c94c;
+  --eco-tikungan: #a78bfa;
   min-height: 100vh;
   padding: 0;
   color: var(--text-primary);
@@ -103,10 +107,15 @@ button { cursor: pointer; }
   --danger: #b54533;
   --info: #395c78;
   --ring: #d8623e;
+  --eco-overspeed: #d92d20;
+  --eco-akselerasi: #2e6fe8;
+  --eco-pengereman: #c99a06;
+  --eco-tikungan: #7c5cd6;
   background: var(--frame-bg);
 }
 
 ::selection { color: var(--accent-ink); background: var(--accent); }
+.font-heading { font-family: Jost, Archivo, ui-sans-serif, sans-serif; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 
 .fleetora-frame {
@@ -707,6 +716,218 @@ button { cursor: pointer; }
 .fleetora-map-marker__inner.is-held { background: #e8735b; }
 .fleetora-map-marker__inner.is-offline { color: #fff; background: #656a64; }
 .fleetora-map-marker__inner.is-selected { transform: scale(1.13); box-shadow: 0 0 0 4px rgba(17,18,17,.6), 0 0 0 6px var(--accent), 0 7px 16px rgba(0,0,0,.36); }
+
+/* Dashboard analytics: Leadtime trend, eco breakdown, eco violations (shadcn/ui Cards) */
+.fleetora-analytics-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.fleetora-analytics-trend { grid-column: span 2; min-width: 0; }
+.fleetora-analytics-eco { grid-column: span 1; min-width: 0; }
+.fleetora-analytics-violations { grid-column: 1 / -1; min-width: 0; }
+.fleetora-trend-card, .fleetora-eco-card, .fleetora-violations-card { height: 100%; }
+
+.fleetora-trend-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 4px 0 14px; }
+.fleetora-trend-stats > div { display: grid; gap: 4px; min-width: 0; }
+.fleetora-trend-stats span { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: 10px; font-weight: 500; white-space: nowrap; }
+.fleetora-trend-stats span svg { color: var(--text-soft); flex: 0 0 auto; }
+.fleetora-trend-stats strong { color: var(--text-primary); font-family: Jost, Archivo, sans-serif; font-size: clamp(20px, 2vw, 26px); font-weight: 470; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.fleetora-trend-stats em { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; font-style: normal; font-weight: 550; }
+.fleetora-trend-stats em.is-positive { color: var(--success-ink); }
+.fleetora-trend-stats em.is-negative { color: var(--danger); }
+.fleetora-trend-stats em.is-neutral { color: var(--text-soft); }
+
+.fleetora-trend-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding-bottom: 10px; color: var(--text-soft); font-size: 9px; font-weight: 500; }
+.fleetora-trend-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.fleetora-trend-legend i { display: inline-block; width: 16px; height: 3px; border-radius: 999px; background: var(--success); }
+.fleetora-trend-legend i.is-delay { height: 9px; width: 10px; border-radius: 3px; background: color-mix(in srgb, var(--danger) 55%, transparent); }
+.fleetora-trend-legend i.is-target { height: 0; border-top: 2px dashed var(--text-soft); background: transparent; border-radius: 0; }
+
+.fleetora-trend-chart { position: relative; }
+.fleetora-trend-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.fleetora-chart-grid { stroke: var(--border); stroke-width: 1; }
+.fleetora-chart-axis { fill: var(--text-soft); font-family: Archivo, sans-serif; font-size: 11px; font-weight: 500; }
+.fleetora-chart-line { fill: none; stroke: var(--success); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.fleetora-chart-target { stroke: var(--text-soft); stroke-width: 1.5; stroke-dasharray: 5 6; opacity: .7; }
+.fleetora-chart-target-label { fill: var(--text-soft); font-family: Archivo, sans-serif; font-size: 10px; font-weight: 600; }
+.fleetora-chart-crosshair { stroke: color-mix(in srgb, var(--accent) 55%, transparent); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.fleetora-chart-point { fill: var(--surface); stroke: var(--success); stroke-width: 2.5; transition: r .15s ease; }
+.fleetora-chart-point.is-active { fill: var(--accent); stroke: var(--surface); }
+.fleetora-chart-bar { fill: color-mix(in srgb, var(--danger) 42%, transparent); transition: fill .15s ease; }
+.fleetora-chart-bar.is-active { fill: color-mix(in srgb, var(--danger) 78%, transparent); }
+.fleetora-chart-tooltip {
+  position: absolute; z-index: 6; display: grid; gap: 3px; min-width: 138px; padding: 10px 12px;
+  color: var(--text-muted); border: 1px solid var(--border); border-radius: 13px; background: var(--surface-raised);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, .3); font-size: 10px; pointer-events: none; white-space: nowrap;
+}
+.fleetora-chart-tooltip b { color: var(--text-primary); font-size: 11px; font-weight: 650; margin-bottom: 2px; }
+.fleetora-chart-tooltip span { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+.fleetora-chart-tooltip strong { color: var(--text-primary); font-weight: 650; }
+
+.fleetora-eco-donut-wrap { position: relative; width: min(216px, 78%); margin: 2px auto 6px; }
+.fleetora-eco-donut { display: block; width: 100%; height: auto; overflow: visible; }
+.fleetora-donut-track { fill: none; stroke: var(--surface-raised); stroke-width: 24; }
+.fleetora-donut-seg { cursor: pointer; transition: stroke-width .18s ease; }
+.fleetora-donut-center { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1px; text-align: center; pointer-events: none; }
+.fleetora-donut-center strong { color: var(--text-primary); font-family: Jost, Archivo, sans-serif; font-size: 32px; font-weight: 480; line-height: 1; font-variant-numeric: tabular-nums; }
+.fleetora-donut-center span { color: var(--text-muted); font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.fleetora-donut-center small { color: var(--text-soft); font-size: 9px; font-variant-numeric: tabular-nums; }
+
+.fleetora-eco-legend { display: grid; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; }
+.fleetora-eco-legend > li { padding: 0 2px; }
+.fleetora-eco-legend-row { display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 8px; color: var(--text-muted); border-radius: 11px; background: transparent; text-align: left; transition: background-color .15s ease; }
+.fleetora-eco-legend-row:hover, .fleetora-eco-legend-row.is-active { background: var(--surface-raised); }
+.fleetora-eco-legend-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; }
+.fleetora-eco-legend-label { display: grid; min-width: 0; flex: 1; gap: 1px; }
+.fleetora-eco-legend-label b { overflow: hidden; color: var(--text-primary); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fleetora-eco-legend-label small { overflow: hidden; color: var(--text-soft); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.fleetora-eco-legend-value { display: grid; justify-items: end; gap: 1px; font-variant-numeric: tabular-nums; }
+.fleetora-eco-legend-value b { color: var(--text-primary); font-size: 13px; font-weight: 650; line-height: 1.1; }
+.fleetora-eco-legend-value small { color: var(--text-soft); font-size: 9px; }
+.fleetora-eco-progress { margin: 1px 8px 9px 35px; width: auto; }
+
+.fleetora-eco-score { display: grid; gap: 2px; }
+.fleetora-eco-score span { color: var(--text-soft); font-size: 9px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+.fleetora-eco-score strong { color: var(--text-primary); font-family: Jost, Archivo, sans-serif; font-size: 21px; font-weight: 480; line-height: 1; font-variant-numeric: tabular-nums; }
+.fleetora-eco-score strong span { margin-left: 2px; color: var(--text-soft); font-size: 11px; font-family: Archivo, sans-serif; text-transform: none; letter-spacing: 0; }
+.fleetora-eco-detail-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); background: transparent; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.fleetora-eco-detail-link:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
+
+.fleetora-violations-head, .fleetora-violation-row { display: grid; grid-template-columns: 40px minmax(0, 1.5fr) minmax(130px, .85fr) 78px 96px 42px 18px; align-items: center; gap: 12px; }
+.fleetora-violations-head { padding: 2px 16px 8px 14px; color: var(--text-soft); font-size: 9px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+.fleetora-violations-head-label { grid-column: span 2; }
+.fleetora-violations-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.fleetora-violations-list > li + li { border-top: 1px solid var(--border); }
+.fleetora-violation-row { width: 100%; padding: 10px 12px; color: var(--text-primary); border-radius: 14px; background: transparent; text-align: left; transition: background-color .15s ease; }
+.fleetora-violation-row:hover { background: var(--surface-hover); }
+.fleetora-violation-icon { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); }
+.fleetora-violation-main { display: grid; min-width: 0; gap: 1px; }
+.fleetora-violation-main b { overflow: hidden; color: var(--text-primary); font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.fleetora-violation-main small { overflow: hidden; color: var(--text-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.fleetora-violation-main em { overflow: hidden; color: var(--text-soft); font-size: 9px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.fleetora-violation-detail, .fleetora-violation-time { color: var(--text-muted); font-size: 10px; font-weight: 550; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fleetora-violation-badge { display: flex; }
+.fleetora-violation-score { color: var(--danger); font-family: Jost, Archivo, sans-serif; font-size: 15px; font-weight: 620; text-align: center; font-variant-numeric: tabular-nums; }
+.fleetora-violation-chevron { color: var(--text-soft); }
+.fleetora-violation-row:hover .fleetora-violation-chevron { color: var(--accent); }
+.fleetora-violations-empty { display: grid; justify-items: center; gap: 4px; padding: 30px 16px; color: var(--text-soft); text-align: center; }
+.fleetora-violations-empty b { color: var(--text-primary); font-size: 11px; font-weight: 600; }
+.fleetora-violations-empty small { color: var(--text-muted); font-size: 10px; }
+.fleetora-violations-foot-note { margin: 0; color: var(--text-soft); font-size: 10px; }
+.fleetora-violations-foot-note b { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1120px) {
+  .fleetora-analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fleetora-analytics-trend { grid-column: span 2; }
+  .fleetora-analytics-eco { grid-column: span 1; }
+  .fleetora-analytics-violations { grid-column: span 2; }
+}
+
+@media (max-width: 820px) {
+  .fleetora-analytics-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .fleetora-analytics-trend, .fleetora-analytics-eco, .fleetora-analytics-violations { grid-column: auto; }
+  .fleetora-trend-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .fleetora-violations-head { display: none; }
+  .fleetora-violation-row { grid-template-columns: 38px minmax(0, 1fr) auto 40px 16px; gap: 9px; }
+  .fleetora-violation-detail, .fleetora-violation-time { display: none; }
+  .fleetora-chart-axis { font-size: 15px; }
+  .fleetora-chart-target-label { font-size: 13px; }
+}
+
+/* Eco Driving page: score cards, bar chart, donut, map, ranking, logs */
+.fleetora-eco-page { display: grid; gap: 16px; }
+.fleetora-eco-scorecards { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; }
+.fleetora-eco-score-card { position: relative; display: grid; gap: 2px; }
+.fleetora-eco-score-top { display: flex; align-items: flex-start; justify-content: space-between; }
+.fleetora-eco-score-icon { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); }
+.fleetora-eco-score-accent { width: 22px; height: 4px; margin-top: 4px; border-radius: 999px; opacity: .85; }
+.fleetora-eco-score-value { display: block; margin-top: 6px; color: var(--text-primary); font-family: Jost, Archivo, sans-serif; font-size: 28px; font-weight: 470; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.fleetora-eco-score-sub { display: block; margin-top: 3px; color: var(--text-soft); font-size: 9px; font-weight: 550; }
+
+.fleetora-eco-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.fleetora-eco-span2 { grid-column: span 2; min-width: 0; }
+.fleetora-eco-row > .fleetora-eco-card { min-width: 0; }
+
+.fleetora-eco-map-wrap { flex: 1; min-height: 340px; overflow: hidden; background: #20221f; }
+.fleetora-eco-map-canvas { width: 100%; height: 100%; }
+.fleetora-eco-map-wrap .fleet-map-loading { width: 100%; height: 100%; }
+.fleetora-eco-map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--text-soft); font-size: 9px; font-weight: 550; }
+.fleetora-eco-map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.fleetora-eco-map-legend i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--surface); }
+.fleetora-eco-map-legend i.is-kritis { background: var(--danger); }
+.fleetora-eco-map-legend i.is-peringatan { background: var(--warning); }
+.fleetora-eco-map-legend i.is-ringan { background: var(--info); }
+
+.fleetora-eco-marker, .fleetora-eco-marker.leaflet-div-icon { border: 0; background: transparent; }
+.fleetora-eco-marker__dot { display: block; width: 14px; height: 14px; margin: 2px; border: 2px solid #fff; border-radius: 50%; background: var(--warning); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.fleetora-eco-marker__dot.is-kritis { background: var(--danger); }
+.fleetora-eco-marker__dot.is-ringan { background: var(--info); }
+
+.fleetora-eco-rank-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.fleetora-eco-rank-list > li + li { border-top: 1px solid var(--border); }
+.fleetora-eco-rank-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 10px 14px; }
+.fleetora-eco-rank-badge { display: grid; width: 28px; height: 28px; place-items: center; color: var(--text-muted); border: 1px solid var(--border); border-radius: 50%; background: var(--surface-raised); font-family: Jost, Archivo, sans-serif; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.fleetora-eco-rank-badge.is-first { color: var(--accent-ink); border-color: transparent; background: var(--danger); }
+.fleetora-eco-rank-main { display: grid; min-width: 0; gap: 2px; }
+.fleetora-eco-rank-main b { overflow: hidden; color: var(--text-primary); font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.fleetora-eco-rank-main small { overflow: hidden; color: var(--text-soft); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fleetora-eco-rank-progress { margin-top: 4px; }
+.fleetora-eco-rank-value { display: grid; justify-items: end; gap: 1px; font-variant-numeric: tabular-nums; }
+.fleetora-eco-rank-value b { color: var(--text-primary); font-family: Jost, Archivo, sans-serif; font-size: 18px; font-weight: 550; line-height: 1.1; }
+.fleetora-eco-rank-value small { color: var(--text-soft); font-size: 9px; }
+
+.fleetora-eco-logs-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 16px 12px; }
+.fleetora-eco-log-search { width: auto; flex: 1 1 200px; min-width: 170px; height: 34px; border-radius: 10px; }
+.fleetora-eco-page-note { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: var(--text-soft); font-size: 10px; line-height: 1.5; }
+.fleetora-eco-page-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--warning); }
+
+@media (max-width: 1120px) {
+  .fleetora-eco-row { grid-template-columns: minmax(0, 1fr); }
+  .fleetora-eco-span2 { grid-column: auto; }
+}
+
+@media (max-width: 640px) {
+  .fleetora-eco-map-wrap { min-height: 280px; }
+  .fleetora-eco-scorecards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+}
+
+/* Eco Driving filter bar, date control, cross-filter chips, offline banner */
+.fleetora-shell { color-scheme: dark; }
+.fleetora-shell[data-theme="light"] { color-scheme: light; }
+.fleetora-eco-filterbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface);
+}
+.fleetora-eco-date-input {
+  height: 34px; padding: 0 10px; color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 10px; background: var(--frame-bg);
+  font-size: 11px; font-weight: 550; outline: none;
+}
+.fleetora-eco-date-input:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.fleetora-actchip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 8px 0 12px;
+  color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 38%, transparent);
+  border-radius: 999px; background: color-mix(in srgb, var(--warning) 13%, transparent);
+  font-size: 10px; font-weight: 650;
+}
+.fleetora-actchip button { display: grid; width: 20px; height: 20px; place-items: center; color: inherit; border-radius: 50%; background: transparent; }
+.fleetora-actchip button:hover { background: color-mix(in srgb, var(--warning) 22%, transparent); }
+.fleetora-eco-offline-banner {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 42%, transparent);
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+}
+.fleetora-eco-offline-banner span { color: var(--text-primary); }
+.fleetora-eco-offline-banner code { padding: 1px 6px; border-radius: 6px; background: var(--surface-raised); font-size: 10px; font-weight: 650; }
+.fleetora-eco-score-card.is-clickable { cursor: pointer; transition: border-color .16s ease, background-color .16s ease; }
+.fleetora-eco-score-card.is-clickable:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.fleetora-eco-score-card.is-active { border-color: color-mix(in srgb, var(--accent) 65%, var(--border)); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.fleetora-eco-map-zoomwrap { width: 100%; height: 100%; }
+
+/* Brand logo image (KMDI, transparan tanpa chip) */
+.fleetora-brand-logo { display: block; width: auto; height: 34px; }
+@media (max-width: 820px) { .fleetora-brand-logo { height: 28px; } }
+.fleetora-eco-score-card.is-dimmed { opacity: .45; }
 
 /* Recent Activities */
 .fleetora-activity-section { display: grid; gap: 10px; margin-top: 2px; }

@@ -20,6 +20,7 @@ import {
   type ToastNotice,
 } from '@/components/ui/alert-log'
 import { FleetoraScreen } from '@/components/screens'
+import { DashboardAnalytics } from '@/components/dashboard/dashboard-analytics'
 import type { FleetVehicle } from '@/components/fleet-map'
 
 const FleetMap = React.lazy(() => import('@/components/fleet-map').then(({ FleetMap: Map }) => ({ default: Map })))
@@ -230,9 +231,8 @@ function App() {
       <div className="fleetora-frame">
         <header className="fleetora-topbar">
           <div className="fleetora-topbar-row">
-            <button className="fleetora-brand" onClick={() => navigate('Dashboard')} aria-label="Fleetora, buka dashboard">
-              <span className="fleetora-brand-mark">F</span>
-              <span>Fleetora</span>
+            <button className="fleetora-brand" onClick={() => navigate('Dashboard')} aria-label="KMDI Monitoring Center, buka dashboard">
+              <img src="/logo-kline.png" alt="KMDI Logistics" className="fleetora-brand-logo" />
             </button>
 
             <nav ref={mainNavRef} id="fleetora-main-nav" className={`fleetora-main-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Navigasi utama">
@@ -426,7 +426,7 @@ function App() {
                   <div className="fleetora-date-button" role="group" aria-label="Periode 09 Desember 2026">
                     <span className="fleetora-command-icon"><CalendarDays size={16} /></span>
                     <span className="fleetora-command-meta">
-                      <b>Operasional Armada · Data demo</b>
+                      <b>Operasional Armada</b>
                       <small>Rabu, 09 Desember 2026 · WIB</small>
                     </span>
                   </div>
@@ -559,6 +559,8 @@ function App() {
                     </article>
                   </div>
                 </section>
+
+                <DashboardAnalytics onNavigate={navigate} />
 
                 <section className="fleetora-activity-section" aria-label="Aktivitas terbaru">
                   <div className="fleetora-activity-heading">
