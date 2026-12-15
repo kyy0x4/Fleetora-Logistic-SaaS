@@ -57,7 +57,12 @@ body:has(.fleetora-shell[data-theme="light"]) { background: #f6f5f2; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 
-.fleetora-shell {
+/* Variabel tema juga di :root agar konten portal Radix (date picker) yang
+   ter-render di luar .fleetora-shell tetap ter-theme. Default = dark. */
+:root {
+  color-scheme: dark;
+}
+.fleetora-shell, :root {
   --frame-bg: #111211;
   --surface: #191a18;
   --surface-raised: #222320;
@@ -84,6 +89,9 @@ button { cursor: pointer; }
   --eco-akselerasi: #5b9cf5;
   --eco-pengereman: #f2c94c;
   --eco-tikungan: #a78bfa;
+}
+
+.fleetora-shell {
   min-height: 100vh;
   padding: 0;
   color: var(--text-primary);
@@ -91,7 +99,9 @@ button { cursor: pointer; }
   transition: color .22s ease, background-color .22s ease;
 }
 
-.fleetora-shell[data-theme="light"] {
+.fleetora-shell[data-theme="light"],
+html:has(.fleetora-shell[data-theme="light"]) {
+  color-scheme: light;
   --frame-bg: #f6f5f2;
   --surface: #ffffff;
   --surface-raised: #eeece7;
@@ -768,6 +778,12 @@ button { cursor: pointer; }
 .fleetora-chart-tooltip span { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
 .fleetora-chart-tooltip strong { color: var(--text-primary); font-weight: 650; }
 
+/* Chart yang mengisi container: wrapper flex-1, SVG digambar ulang mengikuti
+   ukuran nyata container (lihat useMeasuredSize di planning-page.tsx). */
+.fleetora-chart-fill { position: relative; flex: 1 1 auto; width: 100%; min-height: 230px; }
+.fleetora-chart-fill.is-compact { min-height: 150px; }
+.fleetora-chart-fill .fleetora-trend-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
 .fleetora-eco-donut-wrap { position: relative; width: min(216px, 78%); margin: 2px auto 6px; }
 .fleetora-eco-donut { display: block; width: 100%; height: auto; overflow: visible; }
 .fleetora-donut-track { fill: none; stroke: var(--surface-raised); stroke-width: 24; }
@@ -966,7 +982,8 @@ button { cursor: pointer; }
 }
 .fleetora-cal-navbtn:hover { color: var(--text-primary); background: var(--surface-hover); }
 .fleetora-cal-chevron { width: 15px; height: 15px; }
-.fleetora-cal-month_grid { border-collapse: collapse; }
+.fleetora-cal-month_grid { border-collapse: separate; border-spacing: 0; }
+.fleetora-cal-month thead, .fleetora-cal-month tbody { display: block; }
 .fleetora-cal-weekdays { display: grid; grid-template-columns: repeat(7, 36px); }
 .fleetora-cal-weekday { display: grid; place-items: center; padding: 6px 0 4px; color: var(--text-soft); font-size: 10px; font-weight: 600; text-transform: capitalize; }
 .fleetora-cal-weeks { display: block; }

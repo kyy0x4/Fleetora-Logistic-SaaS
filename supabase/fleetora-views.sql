@@ -357,10 +357,22 @@ GROUP BY 1;
 GRANT SELECT ON public.fleetora_planning_armada, public.fleetora_planning_drivers,
   public.fleetora_planning_tujuan, public.fleetora_planning_ritase_options TO anon, authenticated;
 
+-- Cross-filter chart (p_status ONTIME/LATE, p_jam 0-23): fungsi planning
+-- dibuat ulang dengan parameter tambahan — drop signature lama lebih dulu
+-- agar tidak ada overload ambigu untuk PostgREST.
+DROP FUNCTION IF EXISTS public.fleetora_planning_trend(date, date, int, text, uuid, text, text);
+DROP FUNCTION IF EXISTS public.fleetora_planning_kpi(date, date, int, text, uuid, text, text);
+DROP FUNCTION IF EXISTS public.fleetora_planning_tujuan_breakdown(date, date, int, text, uuid, text, text);
+DROP FUNCTION IF EXISTS public.fleetora_planning_ritase_stats(date, date, int, text, uuid, text, text);
+DROP FUNCTION IF EXISTS public.fleetora_planning_hourly(date, date, int, text, uuid, text, text);
+DROP FUNCTION IF EXISTS public.fleetora_planning_top_armada(date, date, int, text, uuid, text, text, int);
+DROP FUNCTION IF EXISTS public.fleetora_planning_top_drivers(date, date, int, text, uuid, text, text, int);
+DROP FUNCTION IF EXISTS public.fleetora_planning_trips(date, date, int, text, uuid, text, text, int, int);
+
 -- RPC: tren ritase per hari + KPI harian
 CREATE OR REPLACE FUNCTION public.fleetora_planning_trend(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL
 )
 RETURNS TABLE(bucket date, total int, planned int, actual_out int, ontime_departure int,
               late_departure int, armada_aktif int, driver_bertugas int)
@@ -396,6 +408,10 @@ BEGIN
     AND (p_driver IS NULL OR t.driver_id = p_driver)
     AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
     AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_status IS NULL
+      OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
+      OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
+    AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam)
   GROUP BY days.d
   ORDER BY days.d;
 END;
@@ -404,7 +420,7 @@ $$;
 -- RPC: KPI ringkasan planning
 CREATE OR REPLACE FUNCTION public.fleetora_planning_kpi(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL
 )
 RETURNS TABLE(total_ritase int, armada_beroperasi int, driver_bertugas int,
               ontime_pct numeric, late_count int, avg_late_minutes numeric, avg_deviation numeric)
@@ -442,14 +458,18 @@ BEGIN
     AND (p_armada IS NULL OR t.no_polisi = p_armada)
     AND (p_driver IS NULL OR t.driver_id = p_driver)
     AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
-    AND (p_ritase IS NULL OR t.ritase_no = p_ritase);
+    AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_status IS NULL
+      OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
+      OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
+    AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam);
 END;
 $$;
 
 -- RPC: distribusi tujuan (top)
 CREATE OR REPLACE FUNCTION public.fleetora_planning_tujuan_breakdown(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL
 )
 RETURNS TABLE(tujuan text, total int)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -473,6 +493,10 @@ BEGIN
     AND (p_driver IS NULL OR t.driver_id = p_driver)
     AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
     AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_status IS NULL
+      OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
+      OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
+    AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam)
   GROUP BY 1
   ORDER BY 2 DESC
   LIMIT 8;
@@ -482,7 +506,7 @@ $$;
 -- RPC: distribusi ritase ke-N
 CREATE OR REPLACE FUNCTION public.fleetora_planning_ritase_stats(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL
 )
 RETURNS TABLE(ritase text, total int)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -506,6 +530,10 @@ BEGIN
     AND (p_driver IS NULL OR t.driver_id = p_driver)
     AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
     AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_status IS NULL
+      OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
+      OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
+    AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam)
   GROUP BY 1
   ORDER BY 2 DESC;
 END;
@@ -514,7 +542,7 @@ $$;
 -- RPC: distribusi jam keberangkatan aktual (00-23)
 CREATE OR REPLACE FUNCTION public.fleetora_planning_hourly(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL
 )
 RETURNS TABLE(jam int, total int)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -541,6 +569,10 @@ BEGIN
     AND (p_driver IS NULL OR t.driver_id = p_driver)
     AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
     AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_status IS NULL
+      OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
+      OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
+    AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam)
   GROUP BY hours.h
   ORDER BY hours.h;
 END;
@@ -549,7 +581,7 @@ $$;
 -- RPC: top armada & top driver
 CREATE OR REPLACE FUNCTION public.fleetora_planning_top_armada(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL,
   p_limit int DEFAULT 10
 )
 RETURNS TABLE(nopol text, total int, drivers int, ontime_pct numeric)
@@ -579,6 +611,10 @@ BEGIN
     AND (p_driver IS NULL OR t.driver_id = p_driver)
     AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
     AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_status IS NULL
+      OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
+      OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
+    AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam)
   GROUP BY t.no_polisi
   ORDER BY count(*) DESC, t.no_polisi ASC
   LIMIT greatest(coalesce(p_limit, 10), 1);
@@ -587,7 +623,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.fleetora_planning_top_drivers(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL,
   p_limit int DEFAULT 10
 )
 RETURNS TABLE(driver_id uuid, driver text, total int, ontime_pct numeric)
@@ -618,6 +654,10 @@ BEGIN
     AND (p_driver IS NULL OR t.driver_id = p_driver)
     AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
     AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_status IS NULL
+      OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
+      OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
+    AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam)
   GROUP BY t.driver_id, d.name
   ORDER BY count(*) DESC, d.name ASC
   LIMIT greatest(coalesce(p_limit, 10), 1);
@@ -627,7 +667,7 @@ $$;
 -- RPC: daftar rencana perjalanan (tabel planning) + total terfilter
 CREATE OR REPLACE FUNCTION public.fleetora_planning_trips(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_days int DEFAULT 30,
-  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL,
+  p_armada text DEFAULT NULL, p_driver uuid DEFAULT NULL, p_tujuan text DEFAULT NULL, p_ritase text DEFAULT NULL, p_status text DEFAULT NULL, p_jam int DEFAULT NULL,
   p_limit int DEFAULT 10, p_offset int DEFAULT 0
 )
 RETURNS TABLE(id text, tanggal date, nopol text, driver text, shift text, ritase text, tujuan text,
@@ -675,17 +715,21 @@ BEGIN
     AND (p_driver IS NULL OR t.driver_id = p_driver)
     AND (p_tujuan IS NULL OR t.pdc_bongkar = p_tujuan)
     AND (p_ritase IS NULL OR t.ritase_no = p_ritase)
+    AND (p_status IS NULL
+      OR (p_status = 'ONTIME' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 <= 15)
+      OR (p_status = 'LATE' AND t.plan_dccp IS NOT NULL AND t.actual_outpool IS NOT NULL AND extract(epoch FROM (t.actual_outpool - t.plan_dccp)) / 60 > 15))
+    AND (p_jam IS NULL OR extract(hour FROM t.actual_outpool)::int = p_jam)
   ORDER BY t.tanggal DESC, t.plan_dccp ASC NULLS LAST, t.no_polisi ASC
   LIMIT greatest(coalesce(p_limit, 10), 1)
   OFFSET greatest(coalesce(p_offset, 0), 0);
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_trend(date, date, int, text, uuid, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_kpi(date, date, int, text, uuid, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_tujuan_breakdown(date, date, int, text, uuid, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_ritase_stats(date, date, int, text, uuid, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_hourly(date, date, int, text, uuid, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_armada(date, date, int, text, uuid, text, text, int) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_drivers(date, date, int, text, uuid, text, text, int) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fleetora_planning_trips(date, date, int, text, uuid, text, text, int, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_trend(date, date, int, text, uuid, text, text, text, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_kpi(date, date, int, text, uuid, text, text, text, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_tujuan_breakdown(date, date, int, text, uuid, text, text, text, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_ritase_stats(date, date, int, text, uuid, text, text, text, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_hourly(date, date, int, text, uuid, text, text, text, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_armada(date, date, int, text, uuid, text, text, text, int, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_top_drivers(date, date, int, text, uuid, text, text, text, int, int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_planning_trips(date, date, int, text, uuid, text, text, text, int, int, int) TO anon, authenticated;

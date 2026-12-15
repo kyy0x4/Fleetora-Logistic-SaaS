@@ -14,6 +14,7 @@ function Calendar({ className, classNames, ...props }: React.ComponentProps<type
         month: 'fleetora-cal-month',
         month_caption: 'fleetora-cal-caption',
         caption_label: 'fleetora-cal-caption-label',
+        month_grid: 'fleetora-cal-month_grid',
         nav: 'fleetora-cal-nav',
         button_previous: 'fleetora-cal-navbtn',
         button_next: 'fleetora-cal-navbtn',

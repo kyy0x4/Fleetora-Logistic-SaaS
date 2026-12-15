@@ -3,7 +3,7 @@
 Updated: 2026-12-15
 Branch: `Experiment`
 Last pushed commit: `fc9cbd9` — *feat: dashboard analytics & Eco Driving page on Supabase direct mode*
-Status: ada perubahan sesi 15 Des 2026 yang **belum di-push** (overscroll fix, skeleton loading, shadcn date picker, halaman Planning Operasional).
+Status: perubahan sesi 15 Des 2026 sore (chart Planning full-fill + cross-filter status/jam, fix date picker portal) ada di working tree, **belum di-commit**. Commit sebelumnya `fc53f6a` sudah ter-push & sinkron dengan `origin/Experiment`.
 
 > Baca dokumen ini sebelum melanjutkan pekerjaan. Selalu verifikasi kondisi kode & database saat ini — dokumen bisa tertinggal dari implementasi.
 
@@ -53,6 +53,9 @@ Menu **Monitoring → Planning Operasional** (baru). Sumber data: tabel `trips` 
 - **Jam Keberangkatan Aktual** (24 bar/jam, puncak tersorot), **Ritase ke-N** (horizontal bars).
 - **Top Armada**, **Top Driver**, kartu **Armada Aktif per Hari + insight** (puncak jam, tujuan terbanyak, armada/driver teraktif, rata-rata ritase/hari).
 - **Tabel Rencana Perjalanan**: tanggal, armada, driver, shift, ritase, tujuan, plan, aktual, deviasi (mnt), badge status ONTIME/LATE/MENUNGGU/BERANGKAT + load-more.
+- **Chart full-fill + animasi** (`useMeasuredSize` ResizeObserver di `planning-page.tsx`): Ritase per Hari, Jam Keberangkatan, dan Armada Aktif digambar ulang mengikuti ukuran nyata container (`flex:1`, viewBox = px asli) — tidak lagi `preserveAspectRatio=none` + `height:auto` yang menyisakan ruang kosong vertikal. Animasi masuk stagger per batang (`motion.g`, pola Eco) dan line draw untuk Armada Aktif (pola leadtime-trend). Hover tooltip+crosshair di semua chart.
+- **Cross-filter chart** (pola Eco Driving): klik batang hijau/merah Ritase → filter `p_status` ONTIME/LATE; klik batang Jam → `p_jam`; klik segmen/legend donut → filter tujuan; klik baris Ritase ke-N / Top Armada / Top Driver / kartu KPI On-time & Keterlambatan → filter terkait. Semua berlaku server-side ke KPI, chart lain, dan tabel, dengan chip aktif (`fleetora-actchip`) + Reset. RPC planning kini menerima `p_status text, p_jam int` (signature lama di-drop di SQL; file sudah dijalankan ke Supabase & diuji sebagai anon).
+- **Fix date picker transparan**: Popover Radix ter-portal di luar `.fleetora-shell`, sehingga variabel tema (`--surface` dst.) tidak terjangkau → background transparan & teks hitam menimpa halaman. Variabel tema kini juga didefinisikan di `:root` (dark) dan `html:has(.fleetora-shell[data-theme="light"])` (light) di `index.css`. Berlaku juga untuk DatePicker tunggal di Eco Driving. Komponen shell (Card/Button/Badge/Progress/Separator/Tabs/Popover+Calendar) adalah shadcn; chart SVG & SelectMenu adalah custom Fleetora.
 
 ### 2.5 Perbaikan UX terakhir (sesi 15 Des, belum push)
 - **Overscroll**: `overscroll-behavior: none` + `overflow-x: clip` di `html/body`, background root mengikuti tema via `:has()` (mode terang tidak lagi menampilkan bidang hitam saat bounce-scroll).

@@ -609,11 +609,17 @@ export function useViolationLogs(filters: ViolationLogFilters): {
 /* Planning Operasional                                                */
 /* ------------------------------------------------------------------ */
 
+export type PlanningStatusFilter = 'semua' | 'ONTIME' | 'LATE'
+
 export interface PlanningFilters extends EcoQueryParams {
   armada?: string
   driver?: string
   tujuan?: string
   ritase?: string
+  /** Cross-filter dari chart: status keberangkatan (ONTIME/LATE). */
+  status?: PlanningStatusFilter | string
+  /** Cross-filter dari chart jam: jam keberangkatan aktual (0-23). */
+  jam?: number | null
 }
 
 function planningRpcParams(filters: PlanningFilters) {
@@ -625,6 +631,8 @@ function planningRpcParams(filters: PlanningFilters) {
     p_driver: filters.driver && filters.driver !== 'semua' ? filters.driver : null,
     p_tujuan: nullIfSemua(filters.tujuan),
     p_ritase: nullIfSemua(filters.ritase),
+    p_status: nullIfSemua(filters.status),
+    p_jam: filters.jam ?? null,
   }
 }
 
@@ -1012,6 +1020,11 @@ export function usePlanningTrips(filters: PlanningFilters): {
       if (f.armada && f.armada !== 'semua' && row.nopol !== f.armada) return false
       if (f.tujuan && f.tujuan !== 'semua' && row.tujuan !== f.tujuan) return false
       if (f.ritase && f.ritase !== 'semua' && row.ritase !== f.ritase) return false
+      if (f.status && f.status !== 'semua' && row.status !== f.status) return false
+      if (f.jam !== null && f.jam !== undefined) {
+        const hour = row.actual_outpool ? Number.parseInt(row.actual_outpool.slice(0, 2), 10) : NaN
+        if (hour !== f.jam) return false
+      }
       return true
     })
     setRows((prev) => (append ? [...prev, ...filtered.slice(offset, offset + pageSize)] : filtered.slice(0, pageSize)))
