@@ -64,11 +64,9 @@ const PROFILE_FIELDS: { key: keyof ProfileForm; label: string; placeholder: stri
 
 export function ProfilePage({
   onNotify,
-  onLogout,
   onNavigate,
 }: {
   onNotify?: NotifyFn
-  onLogout?: () => void
   onNavigate?: (name: string) => void
 }) {
   const [phase, setPhase] = React.useState<'loading' | 'demo' | 'real'>('loading')
@@ -226,11 +224,6 @@ export function ProfilePage({
     onNotify?.('Kata sandi diperbarui', 'Login berikutnya memakai kata sandi baru.', 'success', 'Profil')
   }
 
-  const logoutEverywhere = async () => {
-    if (supabase) await supabase.auth.signOut({ scope: 'global' })
-    onLogout?.()
-  }
-
   if (phase === 'loading') {
     return (
       <div className="grid gap-4" role="status" aria-label="Memuat profil">
@@ -259,14 +252,12 @@ export function ProfilePage({
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <Button
-              onClick={() => onLogout?.()}
-            >
-              Keluar dari mode demo
-            </Button>
             <Button variant="secondary" onClick={() => onNavigate?.('Dashboard')}>
               Kembali ke dashboard
             </Button>
+            <p className="w-full text-[11px] leading-5 text-[var(--text-muted)]">
+              Untuk keluar mode demo, gunakan menu profil di topbar.
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -463,14 +454,9 @@ export function ProfilePage({
                     </div>
                   ))}
                 </dl>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="secondary" onClick={() => onLogout?.()}>
-                    Keluar dari sesi ini
-                  </Button>
-                  <Button type="button" variant="danger" onClick={() => void logoutEverywhere()}>
-                    Keluar dari semua perangkat
-                  </Button>
-                </div>
+                <p className="text-[11px] leading-5 text-[var(--text-muted)]">
+                  Keluar akun dilakukan dari menu profil di topbar.
+                </p>
               </CardContent>
             </Card>
           </Reveal>

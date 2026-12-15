@@ -1,7 +1,8 @@
 import * as React from 'react'
+import { KeyRound, LoaderCircle, LogIn, Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { useDashboardSummary } from '@/components/dashboard/hooks'
 import { supabase } from '@/lib/supabase'
 
 const DEMO_BYPASS_KEY = 'fleetora-demo-bypass'
@@ -21,13 +22,6 @@ export function setDemoBypass(enabled: boolean) {
   } catch {
     // storage tidak tersedia (private mode) — abaikan
   }
-}
-
-function formatShortDate(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`)
-  return Number.isNaN(d.getTime())
-    ? iso
-    : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 type FieldErrors = { email?: string; password?: string }
@@ -58,7 +52,6 @@ export function LoginPage({ onDemoBypass }: { onDemoBypass: () => void }) {
   const [capsLock, setCapsLock] = React.useState(false)
   const emailRef = React.useRef<HTMLInputElement>(null)
   const passwordRef = React.useRef<HTMLInputElement>(null)
-  const { summary, live, loading } = useDashboardSummary()
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -84,126 +77,83 @@ export function LoginPage({ onDemoBypass }: { onDemoBypass: () => void }) {
     setCapsLock(event.getModifierState?.('CapsLock') ?? false)
   }
 
-  const showLive = live && !loading
-  const fleetCount = showLive ? summary.total_armada.toLocaleString('id-ID') : '—'
-
   return (
-    <div className="fleetora-login">
-      <aside className="fleetora-login-poster">
-        <div className="fleetora-login-poster-top">
-          <span>
-            <img src="/logo-kline.png" alt="KMDI Logistics" className="fleetora-login-logo fleetora-logo-on-dark" />
-            <img src="/logo-kline-light.png" alt="" aria-hidden="true" className="fleetora-login-logo fleetora-logo-on-light" />
-          </span>
-          <span className="fleetora-login-micro">Sistem monitoring armada</span>
-        </div>
-
-        <div className="fleetora-login-big">
-          <p className="fleetora-login-micro is-accent">Data sejak Jan 2024 · WIB</p>
-          <h2 className="fleetora-login-headline">
-            Pantau <span className="is-num">{showLive ? fleetCount : 'ratusan'}</span> armada dalam satu layar.
-          </h2>
-          <p className="fleetora-login-headsub">
-            Ritase hari ini, posisi leadtime per proses, pelanggaran eco driving, dan hasil tenko driver.
-            Angka di bawah ini dibaca langsung dari database operasional.
-          </p>
-        </div>
-
-        <div>
-          <dl className="fleetora-login-stats">
-            <div className="fleetora-login-stat">
-              <dt>Armada terdaftar</dt>
-              <dd>{showLive ? fleetCount : loading ? '…' : '—'}</dd>
-            </div>
-            <div className="fleetora-login-stat">
-              <dt>Ritase hari operasional</dt>
-              <dd>{showLive ? summary.trip_total.toLocaleString('id-ID') : loading ? '…' : '—'}</dd>
-            </div>
-            <div className="fleetora-login-stat">
-              <dt>Peran akun</dt>
-              <dd className="is-text">owner · senior · staff · viewer</dd>
-            </div>
-          </dl>
-          <p className="fleetora-login-micro fleetora-login-refdate">
-            {showLive ? `Tanggal operasional ${formatShortDate(summary.ref_date)}` : 'Hanya untuk akun perusahaan yang terdaftar'}
-          </p>
-        </div>
-
-        <span className="fleetora-login-edge" aria-hidden="true">KMDI Logistics — Monitoring Center</span>
-      </aside>
-
-      <main className="fleetora-login-formside">
-        <div className="fleetora-login-forminner">
-          <p className="fleetora-login-kicker">KMDI Logistics</p>
-          <h1 className="fleetora-login-title">Masuk ke Monitoring Center</h1>
-          <p className="fleetora-login-sub">
-            Gunakan email kantor Anda. Akun dibuat oleh admin perusahaan, bukan pendaftaran mandiri.
-          </p>
-
-          <form className="fleetora-login-form" onSubmit={handleSubmit} noValidate>
-            <div>
-              <div className="fleetora-login-labelrow">
-                <label htmlFor="fleetora-login-email" className="fleetora-login-label">Email kantor</label>
+    <div className="grid min-h-screen place-items-center p-4" style={{ background: 'var(--frame-bg)' }}>
+      <Card className="w-full max-w-[400px] overflow-hidden">
+        <CardHeader className="items-center pb-2 text-center">
+          <img src="/logo-kline.png" alt="KMDI Logistics" className="h-10 w-auto" />
+          <CardTitle className="mt-3 text-[16px]">Masuk ke Monitoring Center</CardTitle>
+          <CardDescription>Gunakan akun perusahaan Anda untuk melanjutkan.</CardDescription>
+        </CardHeader>
+        <CardContent className="px-6 pb-6 pt-2">
+          <form onSubmit={handleSubmit} className="grid gap-4" noValidate>
+            <div className="grid gap-1.5">
+              <label htmlFor="fleetora-login-email" className="text-[11px] font-semibold text-[var(--text-muted)]">
+                Email
+              </label>
+              <div className="relative">
+                <Mail size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-soft)]" aria-hidden="true" />
+                <Input
+                  ref={emailRef}
+                  id="fleetora-login-email"
+                  type="email"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }))
+                  }}
+                  placeholder="nama@perusahaan.co.id"
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'fleetora-login-email-error' : undefined}
+                  className={`pl-9${fieldErrors.email ? ' fleetora-login-input-invalid' : ''}`}
+                />
               </div>
-              <Input
-                ref={emailRef}
-                id="fleetora-login-email"
-                type="email"
-                autoComplete="username"
-                autoFocus
-                value={email}
-                placeholder="nama@perusahaan.co.id"
-                disabled={submitting}
-                aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? 'fleetora-login-email-error' : undefined}
-                className={`fleetora-login-input${fieldErrors.email ? ' is-invalid' : ''}`}
-                onChange={(e) => {
-                  setEmail(e.target.value)
-                  if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }))
-                }}
-              />
               {fieldErrors.email && (
                 <p id="fleetora-login-email-error" className="fleetora-login-fieldnote is-error" role="alert">
                   {fieldErrors.email}
                 </p>
               )}
             </div>
-
-            <div>
-              <div className="fleetora-login-labelrow">
-                <label htmlFor="fleetora-login-password" className="fleetora-login-label">Kata sandi</label>
+            <div className="grid gap-1.5">
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="fleetora-login-password" className="text-[11px] font-semibold text-[var(--text-muted)]">
+                  Kata sandi
+                </label>
                 <button
                   type="button"
-                  className="fleetora-login-toggle"
+                  className="text-[10px] font-semibold text-[var(--accent)] hover:underline"
                   aria-pressed={showPassword}
                   onClick={() => setShowPassword((prev) => !prev)}
                 >
                   {showPassword ? 'Sembunyikan' : 'Tampilkan'}
                 </button>
               </div>
-              <Input
-                ref={passwordRef}
-                id="fleetora-login-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                value={password}
-                placeholder="Kata sandi akun Anda"
-                disabled={submitting}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={
-                  [fieldErrors.password ? 'fleetora-login-password-error' : null, capsLock ? 'fleetora-login-caps' : null]
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                }
-                className={`fleetora-login-input${fieldErrors.password ? ' is-invalid' : ''}`}
-                onChange={(e) => {
-                  setPassword(e.target.value)
-                  if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }))
-                }}
-                onKeyDown={handleCapsLock}
-                onKeyUp={handleCapsLock}
-                onBlur={() => setCapsLock(false)}
-              />
+              <div className="relative">
+                <KeyRound size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-soft)]" aria-hidden="true" />
+                <Input
+                  ref={passwordRef}
+                  id="fleetora-login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }))
+                  }}
+                  onKeyDown={handleCapsLock}
+                  onKeyUp={handleCapsLock}
+                  onBlur={() => setCapsLock(false)}
+                  placeholder="••••••••"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={
+                    [fieldErrors.password ? 'fleetora-login-password-error' : null, capsLock ? 'fleetora-login-caps' : null]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
+                  className={`pl-9${fieldErrors.password ? ' fleetora-login-input-invalid' : ''}`}
+                />
+              </div>
               {fieldErrors.password && (
                 <p id="fleetora-login-password-error" className="fleetora-login-fieldnote is-error" role="alert">
                   {fieldErrors.password}
@@ -215,43 +165,33 @@ export function LoginPage({ onDemoBypass }: { onDemoBypass: () => void }) {
                 </p>
               )}
             </div>
-
             {error && (
-              <div className="fleetora-login-error" role="alert">
-                <b>Gagal masuk.</b>
+              <div role="alert" className="fleetora-status-alert" style={{ color: 'var(--danger)' }}>
                 <span>{error}</span>
               </div>
             )}
-
-            <Button type="submit" className="fleetora-login-submit w-full" disabled={submitting}>
-              {submitting ? 'Memeriksa akun…' : 'Masuk ke dashboard'}
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <LogIn size={15} aria-hidden="true" />}
+              {submitting ? 'Memproses…' : 'Masuk'}
             </Button>
-
-            <div className="fleetora-login-divider" aria-hidden="true">Atau</div>
-
             <Button
               type="button"
-              variant="secondary"
-              className="fleetora-login-demo w-full"
+              variant="ghost"
+              size="sm"
+              className="w-full"
               onClick={() => {
                 setDemoBypass(true)
                 onDemoBypass()
               }}
             >
-              Lanjutkan dalam mode demo
+              Lanjutkan tanpa login (mode demo)
             </Button>
-            <p className="fleetora-login-microcopy">
-              Mode demo melewati login untuk meninjau tampilan. Datanya tetap dari database yang sama, bukan data contoh.
-              Lupa kata sandi? Hubungi admin perusahaan Anda untuk reset.
+            <p className="text-center text-[10px] leading-4 text-[var(--text-soft)]">
+              Akun mengikuti Supabase Auth perusahaan (role owner/senior/staff/viewer di database).
             </p>
           </form>
-        </div>
-
-        <footer className="fleetora-login-foot">
-          <span>© 2026 KMDI Logistics</span>
-          <span>Zona WIB · UTC+7</span>
-        </footer>
-      </main>
+        </CardContent>
+      </Card>
     </div>
   )
 }

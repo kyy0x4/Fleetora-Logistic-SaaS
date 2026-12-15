@@ -236,11 +236,13 @@ function App() {
   const [statusFilter, setStatusFilter] = React.useState('Semua status')
   const [filtersVisible, setFiltersVisible] = React.useState(false)
   const [alertLogOpen, setAlertLogOpen] = React.useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = React.useState(false)
   const [alertLogs, setAlertLogs] = React.useState<AlertLogItem[]>(defaultAlertLogs)
   const [toast, setToast] = React.useState<ToastNotice | null>(null)
   const searchInputRef = React.useRef<HTMLInputElement>(null)
   const mainNavRef = React.useRef<HTMLElement>(null)
   const alertLogRef = React.useRef<HTMLDivElement>(null)
+  const profileMenuRef = React.useRef<HTMLDivElement>(null)
 
   const notify = React.useCallback((title: string, detail: string, tone: AlertLogTone = 'info', target?: string) => {
     setToast({ id: Date.now(), title, detail, tone })
@@ -266,19 +268,21 @@ function App() {
 
       if (!event.target.closest('.fleetora-main-nav')) setMobileNavOpen(false)
       if (!alertLogRef.current?.contains(event.target)) setAlertLogOpen(false)
+      if (!profileMenuRef.current?.contains(event.target)) setProfileMenuOpen(false)
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
 
       const openGroup = mainNavRef.current?.querySelector<HTMLDetailsElement>('details[open]')
-      if (!openGroup && !mobileNavOpen && !alertLogOpen) return
+      if (!openGroup && !mobileNavOpen && !alertLogOpen && !profileMenuOpen) return
 
       mainNavRef.current?.querySelectorAll<HTMLDetailsElement>('details[open]').forEach((group) => {
         group.open = false
       })
       setMobileNavOpen(false)
       setAlertLogOpen(false)
+      setProfileMenuOpen(false)
       openGroup?.querySelector('summary')?.focus()
     }
 
@@ -288,7 +292,7 @@ function App() {
       document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [mobileNavOpen, alertLogOpen])
+  }, [mobileNavOpen, alertLogOpen, profileMenuOpen])
 
   const dashRangeDays: Record<LeadtimeRange, number> = { Hari: 7, Minggu: 28, Bulan: 30, Kuartal: 90 }
   const dashEndIso = React.useMemo(() => {
@@ -485,8 +489,7 @@ function App() {
         <header className="fleetora-topbar">
           <div className="fleetora-topbar-row">
             <button className="fleetora-brand" onClick={() => navigate('Dashboard')} aria-label="KMDI Monitoring Center, buka dashboard">
-              <img src="/logo-kline.png" alt="KMDI Logistics" className="fleetora-brand-logo fleetora-logo-on-dark" />
-              <img src="/logo-kline-light.png" alt="" aria-hidden="true" className="fleetora-brand-logo fleetora-logo-on-light" />
+              <img src="/logo-kline.png" alt="KMDI Logistics" className="fleetora-brand-logo" />
             </button>
 
             <nav ref={mainNavRef} id="fleetora-main-nav" className={`fleetora-main-nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Navigasi utama">
@@ -618,34 +621,54 @@ function App() {
               >
                 {theme === 'night' ? <Sun size={17} /> : <Moon size={17} />}
               </Button>
-              {(sessionUser || demoBypass) && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="fleetora-icon-circle"
-                  aria-label={sessionUser ? 'Keluar' : 'Keluar dari mode demo'}
-                  title={sessionUser ? 'Keluar' : 'Keluar dari mode demo'}
-                  onClick={handleLogout}
+              <div ref={profileMenuRef} className="fleetora-profile-wrap">
+                <button
+                  className="fleetora-profile"
+                  aria-haspopup="menu"
+                  aria-expanded={profileMenuOpen}
+                  aria-label="Menu profil"
+                  onClick={() => setProfileMenuOpen((prev) => !prev)}
                 >
-                  <LogOut size={16} />
-                </Button>
-              )}
-              <button className="fleetora-profile" aria-label="Buka profil" onClick={() => navigate('Profil')}>
-                {sessionUser && userProfile?.avatar_url ? (
-                  <img src={userProfile.avatar_url} alt="" className="fleetora-avatar" style={{ objectFit: 'cover', padding: 0 }} />
-                ) : (
-                  <span className="fleetora-avatar">
-                    {sessionUser
-                      ? (userProfile?.full_name ?? sessionUser.email ?? 'U').split(' ').slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'U'
-                      : 'RS'}
+                  {sessionUser && userProfile?.avatar_url ? (
+                    <img src={userProfile.avatar_url} alt="" className="fleetora-avatar" style={{ objectFit: 'cover', padding: 0 }} />
+                  ) : (
+                    <span className="fleetora-avatar">
+                      {sessionUser
+                        ? (userProfile?.full_name ?? sessionUser.email ?? 'U').split(' ').slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'U'
+                        : 'RS'}
+                    </span>
+                  )}
+                  <span className="fleetora-profile-copy">
+                    <b>{sessionUser ? (userProfile?.full_name ?? sessionUser.email?.split('@')[0] ?? 'Pengguna') : 'Rina Sari'}</b>
+                    <small>{sessionUser ? (userProfile?.jabatan || sessionUser.email || 'Pengguna') : 'Admin operasional'}</small>
                   </span>
+                  <ChevronDown size={14} />
+                </button>
+                {profileMenuOpen && (
+                  <div className="fleetora-profile-menu" role="menu" aria-label="Menu profil">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false)
+                        navigate('Profil')
+                      }}
+                    >
+                      <CircleUserRound size={14} aria-hidden="true" />Profil saya
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false)
+                        handleLogout()
+                      }}
+                    >
+                      <LogOut size={14} aria-hidden="true" />{sessionUser ? 'Keluar' : 'Keluar dari mode demo'}
+                    </button>
+                  </div>
                 )}
-                <span className="fleetora-profile-copy">
-                  <b>{sessionUser ? (userProfile?.full_name ?? sessionUser.email?.split('@')[0] ?? 'Pengguna') : 'Rina Sari'}</b>
-                  <small>{sessionUser ? (userProfile?.jabatan || sessionUser.email || 'Pengguna') : 'Admin operasional'}</small>
-                </span>
-                <ChevronDown size={14} />
-              </button>
+              </div>
               <Button
                 variant="ghost"
                 size="icon"
@@ -810,8 +833,18 @@ function App() {
                               transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(i, 24) * 0.015 }}
                               onMouseEnter={() => setLtHover(i)}
                             >
-                              <div className="fleetora-lt-seg is-delay" style={{ height: `${(bar.delay / ltBarMax) * 100}%` }} />
-                              <div className="fleetora-lt-seg is-good" style={{ height: `${(bar.good / ltBarMax) * 100}%` }} />
+                              <motion.div
+                                className="fleetora-lt-seg is-delay"
+                                initial={prefersReducedMotion ? false : { height: 0 }}
+                                animate={{ height: `${(bar.delay / ltBarMax) * 100}%` }}
+                                transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : Math.min(i, 24) * 0.015, ease: 'easeOut' }}
+                              />
+                              <motion.div
+                                className="fleetora-lt-seg is-good"
+                                initial={prefersReducedMotion ? false : { height: 0 }}
+                                animate={{ height: `${(bar.good / ltBarMax) * 100}%` }}
+                                transition={{ duration: prefersReducedMotion ? 0.01 : 0.35, delay: prefersReducedMotion ? 0 : Math.min(i, 24) * 0.015, ease: 'easeOut' }}
+                              />
                             </motion.div>
                           ))}
                         </div>
@@ -1006,7 +1039,7 @@ function App() {
                         transition={prefersReducedMotion ? { duration: .01 } : { duration: .16, ease: [0.16, 1, 0.3, 1] }}
                         className={name === 'Liveview' ? 'fleetora-liveview-host' : 'fleetora-module-content'}
                       >
-                        <FleetoraScreen name={name} onNavigate={navigate} onNotify={notify} onLogout={handleLogout} />
+                        <FleetoraScreen name={name} onNavigate={navigate} onNotify={notify} />
                       </motion.div>
                     )}
                   />

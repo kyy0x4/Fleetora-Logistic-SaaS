@@ -369,6 +369,19 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-profile-copy { display: grid; gap: 2px; }
 .fleetora-profile-copy b { font-size: 11px; font-weight: 600; }
 .fleetora-profile-copy small { color: var(--text-soft); font-size: 9px; }
+.fleetora-profile-wrap { position: relative; }
+.fleetora-profile-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 1400;
+  display: grid; gap: 2px; min-width: 210px; padding: 6px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .28);
+}
+.fleetora-profile-menu button {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px;
+  border: 0; border-radius: 9px; background: transparent; color: var(--text-primary);
+  font-size: 11px; font-weight: 600; text-align: left;
+}
+.fleetora-profile-menu button:hover { background: var(--surface-hover); }
 .fleetora-mobile-toggle { display: none !important; }
 
 /* Main Dashboard */
@@ -1727,48 +1740,11 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-badge-info { color: var(--info); border-color: color-mix(in srgb, var(--info) 30%, transparent); background: color-mix(in srgb, var(--info) 14%, transparent); }
 .fleetora-badge-neutral { color: var(--text-muted); border-color: var(--border); background: var(--surface-raised); }
 
-/* Login — poster operasional Swiss/functional: panel data live + form tegas,
-   sudut tajam, tanpa kartu melayang/ikon di input. Panel poster selalu gelap. */
-.fleetora-login { display: grid; grid-template-columns: minmax(420px, 1.15fr) minmax(360px, .85fr); min-height: 100vh; background: var(--surface); }
-.fleetora-login-poster {
-  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 44px;
-  padding: 36px 48px 30px; overflow: hidden; color: var(--text-primary); background: var(--frame-bg);
-  border-right: 1px solid var(--border);
-}
-.fleetora-login-poster-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.fleetora-login-logo { display: block; height: 30px; width: auto; }
-.fleetora-login-micro {
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--text-soft);
-}
-.fleetora-login-micro.is-accent { color: var(--accent); }
-.fleetora-login-headline {
-  max-width: 11ch; margin-top: 16px; font-family: Jost, Archivo, sans-serif;
-  font-size: clamp(40px, 4.4vw, 62px); font-weight: 600; line-height: 1.02; letter-spacing: -.01em; color: var(--text-primary);
-}
-.fleetora-login-headline .is-num { color: var(--accent); font-variant-numeric: tabular-nums; }
-.fleetora-login-headsub { max-width: 42ch; margin-top: 18px; font-size: 13px; line-height: 1.65; color: var(--text-muted); }
-.fleetora-login-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--border); }
-.fleetora-login-stat { padding: 16px 14px 0 0; min-width: 0; }
-.fleetora-login-stat + .fleetora-login-stat { padding-left: 14px; border-left: 1px solid var(--border); }
-.fleetora-login-stat dt {
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 9px; letter-spacing: .16em; text-transform: uppercase; color: var(--text-soft);
-}
-.fleetora-login-stat dd { margin: 7px 0 0; font-family: Jost, Archivo, sans-serif; font-size: 27px; font-weight: 600; line-height: 1.05; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.fleetora-login-stat dd.is-text { font-size: 13px; font-weight: 500; line-height: 1.45; padding-top: 5px; }
-.fleetora-login-refdate { margin-top: 14px; }
-.fleetora-login-edge {
-  position: absolute; right: 14px; top: 50%; transform: translateY(-50%); writing-mode: vertical-rl;
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 9px; letter-spacing: .3em; color: color-mix(in srgb, var(--text-primary) 32%, transparent); white-space: nowrap;
-}
-/* Logo bertema: on-dark = merah+putih (latar gelap), on-light = merah+tinta (latar terang) */
-.fleetora-logo-on-light { display: none; }
-.fleetora-shell[data-theme="light"] .fleetora-logo-on-dark { display: none; }
-.fleetora-shell[data-theme="light"] .fleetora-logo-on-light { display: block; }
-.fleetora-login-formside { position: relative; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 56px clamp(24px, 5vw, 72px) 76px; background: var(--surface); }
-.fleetora-login-forminner { width: min(400px, 100%); margin-inline: auto; }
+/* Login (kartu terpusat) + judul/label bersama halaman Profil */
+.fleetora-login-fieldnote { margin-top: 2px; font-size: 11px; line-height: 1.45; }
+.fleetora-login-fieldnote.is-error { color: var(--danger); }
+.fleetora-login-fieldnote.is-warn { color: var(--warning); }
+.fleetora-login-input-invalid { border-color: var(--danger); }
 .fleetora-login-kicker {
   display: flex; align-items: center; gap: 10px;
   font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -1777,65 +1753,29 @@ html:has(.fleetora-shell[data-theme="light"]) {
 .fleetora-login-kicker::before { content: ""; width: 26px; height: 2px; background: var(--accent); flex: 0 0 auto; }
 .fleetora-login-title { margin-top: 14px; font-family: Jost, Archivo, sans-serif; font-size: 30px; font-weight: 600; line-height: 1.12; color: var(--text-primary); }
 .fleetora-login-sub { margin-top: 9px; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
-.fleetora-login-form { display: grid; gap: 18px; margin-top: 28px; }
-.fleetora-login-labelrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
 .fleetora-login-label {
   font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted);
 }
-.fleetora-login-toggle {
-  padding: 1px 0; border: 0; background: none; color: var(--accent);
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
-}
-.fleetora-login-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
-.fleetora-login-input { height: 46px; border-radius: 2px; padding-inline: 12px; font-size: 13px; }
-.fleetora-login-input.is-invalid { border-color: var(--danger); }
-.fleetora-login-fieldnote { margin-top: 6px; font-size: 11px; line-height: 1.45; }
-.fleetora-login-fieldnote.is-error { color: var(--danger); }
-.fleetora-login-fieldnote.is-warn { color: var(--warning); }
 .fleetora-login-error {
   display: flex; gap: 9px; padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--danger) 42%, transparent);
-  border-radius: 2px; background: color-mix(in srgb, var(--danger) 11%, var(--surface));
+  border-radius: 10px; background: color-mix(in srgb, var(--danger) 11%, var(--surface));
   color: var(--text-primary); font-size: 11px; line-height: 1.55;
 }
 .fleetora-login-error b { color: var(--danger); font-weight: 700; white-space: nowrap; }
-.fleetora-login-submit { height: 48px; border-radius: 2px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
-.fleetora-login-divider {
-  display: flex; align-items: center; gap: 12px; color: var(--text-soft);
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 9px; letter-spacing: .18em; text-transform: uppercase;
-}
-.fleetora-login-divider::before, .fleetora-login-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-.fleetora-login-demo { height: 42px; border-radius: 2px; font-size: 11px; }
-.fleetora-login-microcopy { font-size: 10px; line-height: 1.65; color: var(--text-soft); }
-.fleetora-login-foot {
-  position: absolute; right: clamp(24px, 5vw, 72px); bottom: 22px; left: clamp(24px, 5vw, 72px);
-  display: flex; justify-content: space-between; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border);
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-soft);
-}
-@media (max-width: 900px) {
-  .fleetora-login { grid-template-columns: 1fr; }
-  .fleetora-login-poster { gap: 20px; padding: 22px 24px; border-right: 0; border-bottom: 1px solid var(--border); }
-  .fleetora-login-big, .fleetora-login-edge { display: none; }
-  .fleetora-login-stat dd { font-size: 20px; }
-  .fleetora-login-formside { padding: 36px 24px 84px; }
-}
 
 /* Panel Leadtime dashboard: batang tertumpuk per hari/minggu (fade ala Eco) */
-.fleetora-lt-chart { display: flex; flex-direction: column; margin-top: 14px; }
-.fleetora-lt-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: 10px; color: var(--text-muted); }
+.fleetora-lt-chart { display: flex; flex-direction: column; margin-top: 18px; padding-inline: 6px; }
+.fleetora-lt-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 12px; font-size: 11px; color: var(--text-muted); }
 .fleetora-lt-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; vertical-align: -1px; }
 .fleetora-lt-legend .is-good { background: var(--success); }
 .fleetora-lt-legend .is-delay { background: var(--danger); }
 .fleetora-lt-bars { display: flex; align-items: flex-end; gap: 4px; height: clamp(150px, 26vh, 210px); padding-top: 6px; border-bottom: 1px solid var(--border); }
 .fleetora-lt-bar { display: flex; flex: 1 1 0; flex-direction: column; justify-content: flex-end; min-width: 4px; height: 100%; }
-.fleetora-lt-seg { width: 100%; transition: height .35s ease; }
+.fleetora-lt-seg { width: 100%; }
 .fleetora-lt-seg.is-good { background: var(--success); }
 .fleetora-lt-seg.is-delay { background: var(--danger); border-radius: 2px 2px 0 0; }
-.fleetora-lt-axis { display: flex; justify-content: space-between; margin-top: 7px; font-size: 9px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { .fleetora-lt-seg { transition: none; } }
+.fleetora-lt-axis { display: flex; justify-content: space-between; margin-top: 8px; padding-inline: 4px; font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 1120px) {
   .fleetora-topbar-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; }
@@ -1867,7 +1807,6 @@ html:has(.fleetora-shell[data-theme="light"]) {
   .fleetora-nav-group[open] > .fleetora-nav-menu { position: static; left: auto; width: 100%; min-width: 0; padding: 4px 4px 5px 14px; border: 0; border-radius: 0; background: transparent; box-shadow: none; opacity: 1; transform: none; animation: none !important; }
   .fleetora-nav-menu button { min-height: 34px; }
   .fleetora-mobile-toggle { display: inline-flex !important; }
-  .fleetora-profile { display: none; }
   .fleetora-topbar-actions { gap: 4px; }
   .fleetora-icon-circle { width: 34px !important; height: 34px !important; }
   .fleetora-overview { grid-template-columns: 1fr; gap: 16px; }

@@ -19,7 +19,7 @@ const ProfilePage = React.lazy(() => import('@/components/dashboard/profile-page
 const FleetMap = React.lazy(() => import('@/components/fleet-map').then(({ FleetMap: Map }) => ({ default: Map })))
 
 type NotifyFn = (title: string, detail: string, tone?: AlertLogTone, target?: string) => void
-type Props = { name: string; onNavigate: (name: string) => void; onNotify?: NotifyFn; onLogout?: () => void }
+type Props = { name: string; onNavigate: (name: string) => void; onNotify?: NotifyFn }
 
 const trips = [
   { id: 'TRP-2401', customer: 'Toko Melati', route: 'Gudang A — Toko Melati', vehicle: 'B 9123 UT', driver: 'Budi Santoso', status: 'BERANGKAT', target: '09:42 WIB', delay: 'Ontime' },
@@ -995,7 +995,7 @@ function TenkoDashboard({ onNavigate, onNotify }: { onNavigate: (name: string) =
   )
 }
 
-export function FleetoraScreen({ name, onNavigate, onNotify, onLogout }: Props) {
+export function FleetoraScreen({ name, onNavigate, onNotify }: Props) {
   if (name === 'Liveview') return <Liveview name={name} onNavigate={onNavigate} onNotify={onNotify} />
   if (name === 'Journal Trip') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Journal Trip" />}><JournalTripPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Input Tenko') return <TenkoForm onNotify={onNotify} />
@@ -1003,7 +1003,7 @@ export function FleetoraScreen({ name, onNavigate, onNotify, onLogout }: Props) 
   if (name === 'Eco Driving') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Eco Driving" />}><EcoDrivingPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Planning Operasional') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Planning Operasional" />}><PlanningPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Leadtime') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Leadtime" />}><LeadtimePage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
-  if (name === 'Profil') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Profil" />}><ProfilePage onNotify={onNotify} onLogout={onLogout} onNavigate={onNavigate} /></React.Suspense>
+  if (name === 'Profil') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Profil" />}><ProfilePage onNotify={onNotify} onNavigate={onNavigate} /></React.Suspense>
   if (name === 'Emisi CO₂') return <Analytics name={name} />
   if (name === 'Standar Leadtime' || name === 'Template Checksheet' || name === 'Pengguna & Role' || name === 'Pengaturan') {
     return <SettingsView name={name} onNotify={onNotify} />
