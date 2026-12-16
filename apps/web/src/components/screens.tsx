@@ -9,13 +9,13 @@ import { Button } from '@/components/ui/button'
 import { SelectMenu, type SelectOption } from '@/components/ui/select-menu'
 import type { AlertLogTone } from '@/components/ui/alert-log'
 import type { FleetVehicle } from '@/components/fleet-map'
-import { Reveal } from '@/components/ui/reveal'
 const EcoDrivingPage = React.lazy(() => import('@/components/dashboard/eco-driving-page').then((m) => ({ default: m.EcoDrivingPage })))
 const JournalTripPage = React.lazy(() => import('@/components/dashboard/journal-page').then((m) => ({ default: m.JournalTripPage })))
 const LeadtimePage = React.lazy(() => import('@/components/dashboard/leadtime-page').then((m) => ({ default: m.LeadtimePage })))
 const PlanningPage = React.lazy(() => import('@/components/dashboard/planning-page').then((m) => ({ default: m.PlanningPage })))
 const ProfilePage = React.lazy(() => import('@/components/dashboard/profile-page').then((m) => ({ default: m.ProfilePage })))
 const TenkoDashboardPage = React.lazy(() => import('@/components/dashboard/tenko-dashboard-page').then((m) => ({ default: m.TenkoDashboardPage })))
+const Co2Page = React.lazy(() => import('@/components/co2-page').then((m) => ({ default: m.Co2Page })))
 
 const FleetMap = React.lazy(() => import('@/components/fleet-map').then(({ FleetMap: Map }) => ({ default: Map })))
 
@@ -836,136 +836,6 @@ function SettingsView({ name, onNotify }: { name: string; onNotify?: NotifyFn })
   )
 }
 
-function Analytics({ name }: { name: string }) {
-  const co2 = name.includes('Emisi')
-  const eco = name.includes('Eco')
-  const title = co2 ? 'Emisi CO₂' : eco ? 'Eco Driving' : 'Leadtime'
-  const [period, setPeriod] = React.useState('01–09 Des 2026')
-  const [customer, setCustomer] = React.useState('Semua customer')
-  const [barHover, setBarHover] = React.useState<number | null>(null)
-
-  const metrics = co2
-    ? [
-        ['Estimasi emisi', '1.284 kg'],
-        ['Emisi per km', '0,82 kg'],
-        ['Jarak tercatat', '1.566 km'],
-      ]
-    : eco
-      ? [
-          ['Total event', '128'],
-          ['Event per 100 km', '8,2'],
-          ['Skor eco rata-rata', '84'],
-        ]
-      : [
-          ['Trip selesai', '248'],
-          ['Ontime', '86%'],
-          ['Delay', '34'],
-        ]
-
-  return (
-    <>
-      <PageHeader
-        title={title}
-        description={
-          co2
-            ? 'Estimasi berbasis jarak GPS, konsumsi per kendaraan, dan faktor emisi.'
-            : eco
-              ? 'Ringkasan event smartphone ditampilkan sebagai estimasi.'
-              : 'Performa trip terhadap standar customer dan rute.'
-        }
-      />
-      <DemoBanner />
-      <Reveal index={2}>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SelectMenu
-          ariaLabel="Pilih periode"
-          value={period}
-          onChange={setPeriod}
-          options={['01–09 Des 2026', '09 Des 2026', '30 hari terakhir']}
-          size="sm"
-        />
-        <SelectMenu
-          ariaLabel="Pilih customer"
-          value={customer}
-          onChange={setCustomer}
-          options={['Semua customer', 'Toko Melati', 'PT Samudra Logistik', 'Pabrik Cikarang']}
-          size="sm"
-        />
-        {eco && <Badge variant="warning">Estimasi smartphone</Badge>}
-        {co2 && <Badge variant="info">Metode: jarak × konsumsi × faktor emisi</Badge>}
-      </div>
-      </Reveal>
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        {metrics.map(([label, value], i) => (
-          <motion.div
-            key={label}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.05 }}
-            className="fleetora-kpi-box"
-          >
-            <span className="fleetora-muted text-[11px]">{label}</span>
-            <b className="fleetora-kpi-number mt-2.5 block text-2xl tabular-nums">{value}</b>
-            <small className="fleetora-muted mt-1.5 block text-[10px]">Periode {period}</small>
-          </motion.div>
-        ))}
-      </div>
-      <div className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]">
-        <Panel index={4} title={co2 ? 'Tren estimasi emisi' : 'Tren performa harian'} detail="Berdasarkan perjalanan selesai">
-          <div className="p-4">
-            <div className="fleetora-bar-chart" onMouseLeave={() => setBarHover(null)}>
-              {[48, 65, 56, 78, 62, 88, 74, 96, 81].map((v, i) => (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: `${v}%`, opacity: barHover === null || barHover === i ? 1 : 0.35 }}
-                  transition={{ delay: i * 0.04, duration: 0.4 }}
-                  key={i}
-                  className="fleetora-bar-item"
-                  onMouseEnter={() => setBarHover(i)}
-                />
-              ))}
-            </div>
-            <div className="fleetora-muted mt-2 flex justify-between text-[10px]">
-              <span>01 Des</span>
-              <span>03 Des</span>
-              <span>05 Des</span>
-              <span>07 Des</span>
-              <span>09 Des</span>
-            </div>
-          </div>
-        </Panel>
-        <Panel index={5} title={co2 ? 'Faktor perhitungan' : 'Breakdown kategori'} detail="Ringkasan untuk periode terpilih">
-          <div className="fleetora-list-divide">
-            {(co2
-              ? [
-                  ['Jarak GPS', '1.566 km'],
-                  ['Konsumsi asumsi', '4 km/liter'],
-                  ['Faktor emisi', '2,68 kg/liter'],
-                ]
-              : eco
-                ? [
-                    ['Pengereman mendadak', '42 event'],
-                    ['Overspeed', '38 event'],
-                    ['Akselerasi berlebih', '31 event'],
-                  ]
-                : [
-                    ['Toko Melati', '88% ontime'],
-                    ['PT Samudra Logistik', '76% ontime'],
-                    ['Pabrik Cikarang', '92% ontime'],
-                  ]
-            ).map(([a, b]) => (
-              <div key={a} className="flex justify-between px-4 py-4 text-[11px]">
-                <span className="fleetora-muted">{a}</span>
-                <b>{b}</b>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-    </>
-  )
-}
-
 export function FleetoraScreen({ name, onNavigate, onNotify }: Props) {
   if (name === 'Liveview') return <Liveview name={name} onNavigate={onNavigate} onNotify={onNotify} />
   if (name === 'Journal Trip') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Journal Trip" />}><JournalTripPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
@@ -975,7 +845,7 @@ export function FleetoraScreen({ name, onNavigate, onNotify }: Props) {
   if (name === 'Planning Operasional') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Planning Operasional" />}><PlanningPage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Leadtime') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Leadtime" />}><LeadtimePage onNavigate={onNavigate} onNotify={onNotify} /></React.Suspense>
   if (name === 'Profil') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Profil" />}><ProfilePage onNotify={onNotify} onNavigate={onNavigate} /></React.Suspense>
-  if (name === 'Emisi CO₂') return <Analytics name={name} />
+  if (name === 'Emisi CO₂') return <React.Suspense fallback={<div className="fleetora-skeleton" style={{ height: 320 }} role="status" aria-label="Memuat Emisi CO2" />}><Co2Page /></React.Suspense>
   if (name === 'Standar Leadtime' || name === 'Template Checksheet' || name === 'Pengguna & Role' || name === 'Pengaturan') {
     return <SettingsView name={name} onNotify={onNotify} />
   }

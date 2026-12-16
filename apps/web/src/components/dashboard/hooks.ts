@@ -27,6 +27,8 @@ import {
   planningTrendDemo,
   planningTripsDemo,
   planningTujuanDemo,
+  co2SummaryDemo,
+  co2TrendDemo,
   tenkoChecksDemo,
   tenkoCausesDemo,
   tenkoKpiDemo,
@@ -54,6 +56,8 @@ import {
   type PlanningKpi,
   type PlanningTrendPoint,
   type PlanningTripRow,
+  type Co2Summary,
+  type Co2TrendPoint,
   type TenkoCauseDriverRow,
   type TenkoCauseRow,
   type TenkoCheckRow,
@@ -1787,6 +1791,74 @@ export function useTenkoOptions(): {
     }
   }, [])
   return { areas, customers, live }
+}
+
+/* ------------------------------------------------------------------ */
+/* Emisi CO2 (trips x faktor per ritase via fleetora_co2_*)            */
+/* ------------------------------------------------------------------ */
+
+export interface Co2Filters {
+  start?: string
+  end?: string
+  area?: string
+  granularity?: string
+}
+
+function co2RpcParams(filters: Co2Filters) {
+  return {
+    p_start: filters.start ?? null,
+    p_end: filters.end ?? null,
+    p_area: nullIfSemua(filters.area),
+  }
+}
+
+/** Total CO2 (aktual/Bekasi/Karawang) dari RPC; demo bila belum terhubung. */
+export function useCo2Summary(filters: Co2Filters): { summary: Co2Summary; live: boolean; loading: boolean } {
+  const { rows, live, loading } = useLtRows<Co2Summary>('fleetora_co2_summary', co2RpcParams(filters), () => [co2SummaryDemo])
+  return { summary: rows[0] ?? co2SummaryDemo, live, loading }
+}
+
+/** Tren CO2 per bucket granularitas (Ritase + estimasi Bekasi/Karawang). */
+export function useCo2Trend(filters: Co2Filters) {
+  const { rows, live, loading } = useLtRows<Co2TrendPoint>(
+    'fleetora_co2_trend',
+    { ...co2RpcParams(filters), p_granularity: filters.granularity ?? 'monthly' },
+    () => co2TrendDemo(filters.start ?? '', filters.end ?? '', filters.granularity ?? 'monthly'),
+  )
+  const points = React.useMemo<Co2TrendPoint[]>(
+    () => rows.map((r) => ({ ...r, label: r.label ? r.label : formatShortDateLabel(r.bucket) })),
+    [rows],
+  )
+  return { points, live, loading }
+}
+
+/** Opsi area CO2 dari trips; fallback daftar area umum bila belum terhubung. */
+export function useCo2Areas(): { value: string; label: string; hint?: string }[] {
+  const demoAreas = ['TMMIN', 'JBK', 'ADM', 'NGORO', 'SINGLE CARRIER']
+  const [options, setOptions] = React.useState(demoAreas.map((a) => ({ value: a, label: a })))
+  React.useEffect(() => {
+    if (!db()) return
+    let cancelled = false
+    db()!
+      .from('fleetora_co2_areas')
+      .select('value,count')
+      .order('count', { ascending: false })
+      .limit(60)
+      .then(({ data, error }) => {
+        if (cancelled || error || !data?.length) return
+        setOptions(
+          (data as EcoFilterOption[]).map((o) => ({
+            value: o.value,
+            label: o.value,
+            hint: `${o.count.toLocaleString('id-ID')} ritase`,
+          })),
+        )
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return options
 }
 
 /* ------------------------------------------------------------------ */

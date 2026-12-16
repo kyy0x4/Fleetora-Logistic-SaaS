@@ -511,6 +511,61 @@ export type TenkoTrendPoint = {
 
 export type TenkoCauseRow = { kategori: string; total: number }
 
+export type Co2Summary = {
+  ritase: number
+  co2_aktual_kg: number
+  co2_bekasi_kg: number
+  co2_karawang_kg: number
+  ref_date: string
+}
+
+export type Co2TrendPoint = {
+  bucket: string
+  label: string
+  ritase: number
+  co2_bekasi_kg: number
+  co2_karawang_kg: number
+}
+
+export const co2SummaryDemo: Co2Summary = {
+  ritase: 19012,
+  co2_aktual_kg: 3021389,
+  co2_bekasi_kg: 3717389,
+  co2_karawang_kg: 2802801,
+  ref_date: '2026-12-16',
+}
+
+/** Seri demo tren CO2 deterministik per granularitas (Harian/Mingguan/Bulanan/Kuartal). */
+export function co2TrendDemo(start: string, end: string, granularity: string): Co2TrendPoint[] {
+  const stepMs =
+    granularity === 'daily' ? 86_400_000 : granularity === 'weekly' ? 604_800_000 : granularity === 'quarterly' ? 7_776_000_000 : 2_592_000_000
+  const startMs = Date.parse(`${start}T00:00:00Z`)
+  const endMs = Date.parse(`${end}T00:00:00Z`)
+  const fmt =
+    granularity === 'monthly'
+      ? (ms: number) => new Date(ms).toLocaleDateString('id-ID', { month: 'short', year: '2-digit', timeZone: 'UTC' })
+      : granularity === 'quarterly'
+        ? (ms: number) => {
+            const d = new Date(ms)
+            return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${String(d.getUTCFullYear()).slice(2)}`
+          }
+        : (ms: number) => new Date(ms).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', timeZone: 'UTC' })
+  const points: Co2TrendPoint[] = []
+  for (let ms = startMs, i = 0; ms <= endMs && i < 80; ms += stepMs, i += 1) {
+    const baseRitase = granularity === 'daily' ? 16 : granularity === 'weekly' ? 110 : granularity === 'quarterly' ? 1400 : 470
+    const ritase = baseRitase + ((i * 37) % Math.max(1, Math.round(baseRitase * 0.35)))
+    const bekasi = Math.round(ritase * (190 + ((i * 11) % 40)))
+    points.push({
+      bucket: new Date(ms).toISOString().slice(0, 10),
+      label: fmt(ms),
+      ritase,
+      co2_bekasi_kg: bekasi,
+      co2_karawang_kg: Math.round(bekasi * 0.75),
+    })
+  }
+  return points
+}
+
 export type TenkoCauseDriverRow = {
   driver_id: string
   driver_name: string

@@ -1734,17 +1734,115 @@ $$;
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_cause_drivers(date, date, text, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_checks(date, date, text, text, text, text, text, int, int) TO anon, authenticated;
 
+
+-- ===========================================================================
+-- Emisi CO2 (mulai di sini)
+-- Faktor per ritase (kg CO2) hasil kalibrasi operasional TMMIN:
+--   IKT: Bekasi 147 / Karawang 131,3 · PTB: Bekasi 268 / Karawang 171,5.
+-- Pool berpindah Bekasi -> Karawang per 1 Okt 2024: sebelum itu trip aktual
+-- memakai faktor Bekasi, sesudahnya faktor Karawang (aktual), dan faktor
+-- Bekasi sesudahnya menjadi skenario simulasi. Tujuan/area lain memakai
+-- rata-rata faktor TMMIN (Bekasi 207,5 / Karawang 151,4) sebagai estimasi.
+-- ===========================================================================
+
+CREATE OR REPLACE VIEW public.fleetora_co2_factors AS
+SELECT * FROM (VALUES
+  ('TMMIN'::text, 'IKT'::text, 147.0::numeric, 131.3::numeric),
+  ('TMMIN', 'PTB', 268.0, 171.5),
+  ('*', '*', 207.5, 151.4)
+) AS v(area, tujuan, kg_bekasi, kg_karawang);
+
+CREATE OR REPLACE VIEW public.fleetora_co2_areas AS
+SELECT area AS value, count(*)::int AS count
+FROM public.trips
+WHERE coalesce(area, '') <> ''
+GROUP BY 1;
+
+CREATE OR REPLACE FUNCTION public.fleetora_co2_summary(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL
+)
+RETURNS TABLE(ritase int, co2_aktual_kg numeric, co2_bekasi_kg numeric, co2_karawang_kg numeric, ref_date date)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date;
+BEGIN
+  SELECT min(t.tanggal), max(t.tanggal) INTO v_start, v_end FROM public.trips t;
+  v_start := coalesce(p_start, v_start);
+  v_end := coalesce(p_end, v_end);
+  IF v_start > v_end THEN v_start := v_end; END IF;
+
+  RETURN QUERY
+  SELECT
+    count(*)::int,
+    round(sum(CASE WHEN t.tanggal < DATE '2024-10-01' THEN coalesce(f.kg_bekasi, 207.5) ELSE coalesce(f.kg_karawang, 151.4) END)::numeric, 1),
+    round(sum(coalesce(f.kg_bekasi, 207.5))::numeric, 1),
+    round(sum(coalesce(f.kg_karawang, 151.4))::numeric, 1),
+    v_end
+  FROM public.trips t
+  LEFT JOIN public.fleetora_co2_factors f ON f.area = t.area AND f.tujuan = t.pdc_bongkar
+  WHERE t.tanggal BETWEEN v_start AND v_end
+    AND (p_area IS NULL OR t.area = p_area);
+END;
+$$;
+
+-- RPC: tren CO2 per bucket granularitas (day/week/month/quarter)
+CREATE OR REPLACE FUNCTION public.fleetora_co2_trend(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL, p_area text DEFAULT NULL, p_granularity text DEFAULT 'monthly'
+)
+RETURNS TABLE(bucket date, label text, ritase int, co2_bekasi_kg numeric, co2_karawang_kg numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_start date; v_end date; v_min date; v_max date; v_unit text; v_step interval;
+BEGIN
+  SELECT min(t.tanggal), max(t.tanggal) INTO v_min, v_max FROM public.trips t;
+  v_start := coalesce(p_start, v_min);
+  v_end := coalesce(p_end, v_max);
+  IF v_start > v_end THEN v_start := v_end; END IF;
+  v_unit := CASE coalesce(nullif(p_granularity, ''), 'monthly')
+    WHEN 'daily' THEN 'day' WHEN 'weekly' THEN 'week' WHEN 'quarterly' THEN 'quarter' ELSE 'month' END;
+  v_step := CASE v_unit WHEN 'day' THEN INTERVAL '1 day' WHEN 'week' THEN INTERVAL '1 week'
+    WHEN 'quarter' THEN INTERVAL '3 months' ELSE INTERVAL '1 month' END;
+  v_start := date_trunc(v_unit, v_start)::date;
+
+  RETURN QUERY
+  WITH buckets AS (
+    SELECT generate_series(v_start, v_end, v_step)::date AS b
+  )
+  SELECT
+    bk.b,
+    CASE v_unit
+      WHEN 'day' THEN to_char(bk.b, 'DD Mon')
+      WHEN 'week' THEN to_char(bk.b, 'DD Mon')
+      WHEN 'quarter' THEN 'Q' || trim(to_char(bk.b, 'Q')) || ' ' || to_char(bk.b, 'YY')
+      ELSE to_char(bk.b, 'Mon YY')
+    END,
+    count(t.id)::int,
+    round(coalesce(sum(coalesce(f.kg_bekasi, 207.5)), 0)::numeric, 1),
+    round(coalesce(sum(coalesce(f.kg_karawang, 151.4)), 0)::numeric, 1)
+  FROM buckets bk
+  LEFT JOIN public.trips t ON date_trunc(v_unit, t.tanggal)::date = bk.b
+    AND (p_area IS NULL OR t.area = p_area)
+  LEFT JOIN public.fleetora_co2_factors f ON f.area = t.area AND f.tujuan = t.pdc_bongkar
+  GROUP BY bk.b
+  ORDER BY bk.b;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.fleetora_co2_summary(date, date, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_co2_trend(date, date, text, text) TO anon, authenticated;
+
 -- Kunci hak akses view: default Supabase memberi ALL privilege ke anon/authenticated
 -- pada objek baru; view fleetora_* hanya boleh SELECT (tidak ada yang perlu INSERT/UPDATE).
 REVOKE ALL ON public.fleetora_eco_areas, public.fleetora_eco_customers, public.fleetora_eco_parsed,
   public.fleetora_planning_armada, public.fleetora_planning_drivers, public.fleetora_planning_tujuan,
   public.fleetora_planning_ritase_options, public.fleetora_lt_parsed, public.fleetora_lt_areas,
   public.fleetora_journal_areas, public.fleetora_journal_shifts,
-  public.fleetora_tenko_parsed, public.fleetora_tenko_areas, public.fleetora_tenko_customers
+  public.fleetora_tenko_parsed, public.fleetora_tenko_areas, public.fleetora_tenko_customers,
+  public.fleetora_co2_factors, public.fleetora_co2_areas
 FROM anon, authenticated;
 GRANT SELECT ON public.fleetora_eco_areas, public.fleetora_eco_customers, public.fleetora_eco_parsed,
   public.fleetora_planning_armada, public.fleetora_planning_drivers, public.fleetora_planning_tujuan,
   public.fleetora_planning_ritase_options, public.fleetora_lt_parsed, public.fleetora_lt_areas,
   public.fleetora_journal_areas, public.fleetora_journal_shifts,
-  public.fleetora_tenko_parsed, public.fleetora_tenko_areas, public.fleetora_tenko_customers
+  public.fleetora_tenko_parsed, public.fleetora_tenko_areas, public.fleetora_tenko_customers,
+  public.fleetora_co2_factors, public.fleetora_co2_areas
 TO anon, authenticated;
