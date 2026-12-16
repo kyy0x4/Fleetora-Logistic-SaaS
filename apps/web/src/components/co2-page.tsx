@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import {
-  Area, Bar, CartesianGrid, ComposedChart, Line, Rectangle, ReferenceLine, XAxis, YAxis, type BarShapeProps,
+  Area, Bar, CartesianGrid, ComposedChart, LabelList, Line, Rectangle, ReferenceLine, XAxis, YAxis, type BarShapeProps,
 } from 'recharts'
 import { CloudFog, PiggyBank, Route, TreePine } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -32,6 +32,11 @@ function formatDayShort(iso: string): string {
 
 function fmtTon(kg: number): string {
   return `${(kg / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} ton`
+}
+
+const TREND_AKTUAL_CONFIG: ChartConfig = {
+  aktualTon: { label: 'Emisi Aktual', color: 'var(--accent)' },
+  ma3: { label: 'Rata-rata 3 periode', color: 'var(--info)' },
 }
 
 const CO2_CONFIG: ChartConfig = {
@@ -94,6 +99,18 @@ export function Co2Page() {
     }
     return { bekasiActual, bekasiSim, karawang, reduction: bekasiSim - karawang }
   }, [trendPoints])
+
+  const trendAktualData = React.useMemo(() => {
+    const withAktual = chartData.map((p) => ({
+      ...p,
+      aktualTon: p.bucket < SIMULATION_START ? (p.bekasiActual ?? p.bekasiSim ?? 0) : (p.karawang ?? p.bekasiSim ?? 0),
+    }))
+    return withAktual.map((p, i) => {
+      const win = withAktual.slice(Math.max(0, i - 1), i + 2)
+      const ma3 = Math.round((win.reduce((sum, x) => sum + x.aktualTon, 0) / win.length) * 10) / 10
+      return { ...p, ma3 }
+    })
+  }, [chartData])
 
   const simStartBucket = chartData.find((p) => p.bucket >= SIMULATION_START)?.bucket
 
@@ -241,95 +258,124 @@ export function Co2Page() {
             <div className="min-w-0">
               <CardTitle className="text-[15px]">Tren Emisi CO₂ per {granularity === 'daily' ? 'Hari' : granularity === 'weekly' ? 'Minggu' : granularity === 'quarterly' ? 'Kuartal' : 'Bulan'}</CardTitle>
               <CardDescription className="mt-1.5">
-                {isTmmin
-                  ? 'Batang = ritase terhitung · garis = emisi per era pool (Bekasi aktual s/d Sep 2024, lalu simulasi Bekasi vs Karawang aktual)'
-                  : 'Batang = ritase terhitung · garis = total emisi aktual (estimasi faktor rata-rata)'}
+                Batang = total emisi aktual per periode (ton) · garis = rata-rata bergerak 3 periode. Era pool mengikuti tanggal trip.
               </CardDescription>
             </div>
             <Badge variant="neutral">{rangeLabel}</Badge>
           </CardHeader>
           <CardContent className="px-5 pb-3">
             {trendLoading ? (
-              <div className="fleetora-skeleton fleetora-eco-chart-skeleton" style={{ height: 300 }} aria-hidden="true" />
-            ) : chartData.length === 0 ? (
-              <div className="fleetora-violations-empty" style={{ minHeight: 300 }}>
+              <div className="fleetora-skeleton fleetora-eco-chart-skeleton" style={{ height: 280 }} aria-hidden="true" />
+            ) : trendAktualData.length === 0 ? (
+              <div className="fleetora-violations-empty" style={{ minHeight: 280 }}>
                 <b>Belum ada data emisi.</b>
                 <small>Coba rentang atau area lain.</small>
               </div>
             ) : (
-              <ChartContainer config={CO2_CONFIG} className="h-[300px] w-full">
-                <ComposedChart data={chartData} margin={{ top: 10, right: 12, bottom: 0, left: 0 }} onMouseLeave={() => setBarHover(null)}>
+              <ChartContainer config={TREND_AKTUAL_CONFIG} className="h-[280px] w-full">
+                <ComposedChart data={trendAktualData} margin={{ top: 22, right: 12, bottom: 0, left: 0 }} onMouseLeave={() => setBarHover(null)}>
                   <CartesianGrid vertical={false} />
                   <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={28} tick={{ fill: 'var(--text-soft)', fontSize: 11 }} />
-                  <YAxis yAxisId="ritase" width={44} tickLine={false} axisLine={false} tick={{ fill: 'var(--text-soft)', fontSize: 11 }} allowDecimals={false} />
-                  <YAxis yAxisId="ton" orientation="right" width={64} tickLine={false} axisLine={false} tick={{ fill: 'var(--text-soft)', fontSize: 11 }} tickFormatter={(v: number) => `${v} ton`} />
-                  <ChartTooltip
-                    content={
-                      <ChartTooltipContent
-                        formatter={(value, name) => {
-                          if (name === 'Ritase') return `${Number(value ?? 0).toLocaleString('id-ID')} ritase`
-                          return `${Number(value ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })} ton`
-                        }}
-                      />
-                    }
-                  />
-                  {isTmmin && simStartBucket && (
-                    <ReferenceLine
-                      yAxisId="ritase"
-                      x={chartData.find((p) => p.bucket === simStartBucket)?.label}
-                      stroke="var(--success)"
-                      strokeDasharray="4 4"
-                      label={{ value: 'Mulai simulasi (Okt 2024)', position: 'insideTopLeft', fill: 'var(--success)', fontSize: 10 }}
-                    />
-                  )}
+                  <YAxis width={56} tickLine={false} axisLine={false} tick={{ fill: 'var(--text-soft)', fontSize: 11 }} tickFormatter={(v: number) => `${v} ton`} />
+                  <ChartTooltip content={<ChartTooltipContent formatter={(value, name) => (name === 'Ritase' ? `${Number(value ?? 0).toLocaleString('id-ID')} ritase` : `${Number(value ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })} ton`)} />} />
                   <Bar
-                    yAxisId="ritase"
-                    dataKey="ritase"
-                    name="Ritase"
+                    dataKey="aktualTon"
+                    name="Emisi Aktual"
                     fill="var(--accent)"
-                    fillOpacity={0.45}
                     radius={[5, 5, 0, 0]}
                     maxBarSize={30}
                     isAnimationActive={false}
                     shape={renderRitaseShape}
                     onMouseEnter={(_, index) => setBarHover(index)}
-                  />
-                  {isTmmin ? (
-                    <>
-                      <Area yAxisId="ton" type="monotone" dataKey="karawang" name="Karawang Aktual" stackId="co2gap" stroke="#3b82c4" strokeWidth={2.4} fill="#3b82c4" fillOpacity={0.14} connectNulls={false} dot={false} animationDuration={900} />
-                      {chartData.some((p) => p.gap !== null && p.gap > 0) && (
-                        <Area yAxisId="ton" type="monotone" dataKey="gap" name="Selisih penghematan" stackId="co2gap" stroke="none" fill="#e5487d" fillOpacity={0.16} connectNulls={false} dot={false} legendType="none" isAnimationActive={false} />
-                      )}
-                      <Line yAxisId="ton" type="monotone" dataKey="bekasiActual" name="Bekasi Aktual" stroke="#d98a2b" strokeWidth={2.4} dot={false} connectNulls={false} animationDuration={900} />
-                      <Line yAxisId="ton" type="monotone" dataKey="bekasiSim" name="Simulasi Bekasi" stroke="#e5487d" strokeWidth={2.2} strokeDasharray="6 4" dot={false} connectNulls={false} animationDuration={900} />
-                      <Line yAxisId="ton" type="monotone" dataKey="karawang" name="Karawang Aktual" stroke="#3b82c4" strokeWidth={2.4} dot={false} connectNulls={false} animationDuration={900} />
-                    </>
-                  ) : (
-                    <Line yAxisId="ton" type="monotone" dataKey="karawang" name="Aktual (estimasi)" stroke="var(--accent)" strokeWidth={2.4} dot={false} animationDuration={900} />
-                  )}
+                  >
+                    <LabelList dataKey="aktualTon" position="top" fill="var(--text-muted)" fontSize={10} formatter={(value) => Number(value ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })} />
+                  </Bar>
+                  <Line type="monotone" dataKey="ma3" name="Rata-rata 3 periode" stroke="var(--info)" strokeWidth={2.2} dot={false} animationDuration={1200} />
                 </ComposedChart>
               </ChartContainer>
             )}
           </CardContent>
           <div className="fleetora-trend-legend px-5 pb-4" aria-hidden="true">
-            {isTmmin ? (
-              <>
-                <span><i style={{ background: '#d98a2b' }} /> Bekasi Aktual (s/d Sep 2024)</span>
-                <span><i style={{ background: '#e5487d' }} /> Simulasi Bekasi (Okt 2024–sekarang)</span>
-                <span><i style={{ background: '#3b82c4' }} /> Karawang Aktual</span>
-                <span><i style={{ background: 'rgba(229,72,125,.35)' }} /> Selisih penghematan</span>
-              </>
-            ) : (
-              <span><i style={{ background: 'var(--accent)' }} /> Aktual (estimasi faktor rata-rata)</span>
-            )}
-            <span><i style={{ background: 'var(--accent)', opacity: 0.45 }} /> Ritase</span>
+            <span><i style={{ background: 'var(--accent)' }} /> Emisi aktual (ton)</span>
+            <span><i style={{ background: 'var(--info)' }} /> Rata-rata 3 periode</span>
           </div>
-          <p className="fleetora-muted px-5 pb-4 text-[10px] leading-4">
-            Faktor per ritase TMMIN — IKT: Bekasi 147 kg / Karawang 131,3 kg · PTB: Bekasi 268 kg / Karawang 171,5 kg.
-            Tujuan &amp; area lain memakai rata-rata faktor TMMIN (Bekasi 207,5 / Karawang 151,4 kg) sebagai estimasi.
-          </p>
         </Card>
       </Reveal>
+
+      {isTmmin && (
+        <Reveal index={4}>
+          <Card className="fleetora-eco-card overflow-hidden">
+            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
+              <div className="min-w-0">
+                <CardTitle className="text-[15px]">Perbandingan Pool Bekasi vs Karawang</CardTitle>
+                <CardDescription className="mt-1.5">
+                  Bekasi aktual sampai Sep 2024, lalu simulasi Bekasi dibandingkan Karawang aktual — area pink adalah selisih penghematan.
+                </CardDescription>
+              </div>
+              <Badge variant="neutral">{rangeLabel}</Badge>
+            </CardHeader>
+            <CardContent className="px-5 pb-3">
+              {trendLoading ? (
+                <div className="fleetora-skeleton fleetora-eco-chart-skeleton" style={{ height: 300 }} aria-hidden="true" />
+              ) : chartData.length === 0 ? (
+                <div className="fleetora-violations-empty" style={{ minHeight: 300 }}>
+                  <b>Belum ada data perbandingan.</b>
+                  <small>Coba rentang lain.</small>
+                </div>
+              ) : (
+                <ChartContainer config={CO2_CONFIG} className="h-[300px] w-full">
+                  <ComposedChart data={chartData} margin={{ top: 22, right: 12, bottom: 0, left: 0 }}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={28} tick={{ fill: 'var(--text-soft)', fontSize: 11 }} />
+                    <YAxis yAxisId="ton" width={64} tickLine={false} axisLine={false} tick={{ fill: 'var(--text-soft)', fontSize: 11 }} tickFormatter={(v: number) => `${v} ton`} />
+                    <ChartTooltip
+                      content={
+                        <ChartTooltipContent
+                          formatter={(value, name) => {
+                            if (name === 'Ritase') return `${Number(value ?? 0).toLocaleString('id-ID')} ritase`
+                            return `${Number(value ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })} ton`
+                          }}
+                        />
+                      }
+                    />
+                    {simStartBucket && (
+                      <ReferenceLine
+                        yAxisId="ton"
+                        x={chartData.find((p) => p.bucket === simStartBucket)?.label}
+                        stroke="var(--success)"
+                        strokeDasharray="4 4"
+                        label={{ value: 'Mulai simulasi (Okt 2024)', position: 'insideTopLeft', fill: 'var(--success)', fontSize: 10 }}
+                      />
+                    )}
+                    <Area yAxisId="ton" type="monotone" dataKey="karawang" name="Karawang Aktual" stackId="co2gap" stroke="#3b82c4" strokeWidth={2.4} fill="#3b82c4" fillOpacity={0.14} connectNulls={false} dot={false} animationDuration={1200} />
+                    {chartData.some((p) => p.gap !== null && p.gap > 0) && (
+                      <Area yAxisId="ton" type="monotone" dataKey="gap" name="Selisih penghematan" stackId="co2gap" stroke="none" fill="#e5487d" fillOpacity={0.16} connectNulls={false} dot={false} legendType="none" animationDuration={1200} />
+                    )}
+                    <Line yAxisId="ton" type="monotone" dataKey="bekasiActual" name="Bekasi Aktual" stroke="#d98a2b" strokeWidth={2.4} dot={false} connectNulls={false} animationDuration={1200}>
+                      <LabelList dataKey="bekasiActual" position="top" fill="#d98a2b" fontSize={10} formatter={(value) => `${Number(value ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })} ton`} />
+                    </Line>
+                    <Line yAxisId="ton" type="monotone" dataKey="bekasiSim" name="Simulasi Bekasi" stroke="#e5487d" strokeWidth={2.2} strokeDasharray="6 4" dot={false} connectNulls={false} animationDuration={1200}>
+                      <LabelList dataKey="bekasiSim" position="top" fill="#e5487d" fontSize={10} formatter={(value) => `${Number(value ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })} ton`} />
+                    </Line>
+                    <Line yAxisId="ton" type="monotone" dataKey="karawang" name="Karawang Aktual" stroke="#3b82c4" strokeWidth={2.4} dot={false} connectNulls={false} animationDuration={1200}>
+                      <LabelList dataKey="karawang" position="bottom" fill="#3b82c4" fontSize={10} formatter={(value) => `${Number(value ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })} ton`} />
+                    </Line>
+                  </ComposedChart>
+                </ChartContainer>
+              )}
+            </CardContent>
+            <div className="fleetora-trend-legend px-5 pb-2" aria-hidden="true">
+              <span><i style={{ background: '#d98a2b' }} /> Bekasi Aktual (s/d Sep 2024)</span>
+              <span><i style={{ background: '#e5487d' }} /> Simulasi Bekasi (Okt 2024–sekarang)</span>
+              <span><i style={{ background: '#3b82c4' }} /> Karawang Aktual</span>
+              <span><i style={{ background: 'rgba(229,72,125,.35)' }} /> Selisih penghematan</span>
+            </div>
+            <p className="fleetora-muted px-5 pb-4 text-[10px] leading-4">
+              Faktor per ritase TMMIN — IKT: Bekasi 147 kg / Karawang 131,3 kg · PTB: Bekasi 268 kg / Karawang 171,5 kg
+            </p>
+          </Card>
+        </Reveal>
+      )}
     </div>
   )
 }
