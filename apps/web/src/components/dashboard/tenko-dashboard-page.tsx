@@ -1,6 +1,7 @@
 import * as React from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import {
-  Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, XAxis, YAxis,
+  Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, Rectangle, XAxis, YAxis, type BarShapeProps,
 } from 'recharts'
 import { ClipboardCheck, FlaskConical, HeartPulse, OctagonAlert, Search, Thermometer } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +15,7 @@ import { SelectMenu } from '@/components/ui/select-menu'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { TenkoCheckRow } from './data'
 import {
+  useTenkoCauses,
   useTenkoChecks,
   useTenkoKpi,
   useTenkoOptions,
@@ -24,8 +26,8 @@ import {
 } from './hooks'
 
 type PeriodMode = 'daily' | 'monthly'
-type MetricKey = 'tensi' | 'suhu' | 'alkohol' | 'denyut'
-type FlagFilter = 'tensi' | 'suhu' | 'alkohol' | 'tidak_layak' | null
+type MetricKey = 'tensi' | 'suhu' | 'alkohol' | 'denyut' | 'tidur' | 'fatigue' | 'mata'
+type FlagFilter = 'tensi' | 'suhu' | 'alkohol' | 'ng' | null
 
 function todayLocal(): Date {
   const now = new Date()
@@ -89,6 +91,9 @@ const TREND_CONFIG: ChartConfig = {
   avg_suhu: { label: 'Rata-rata suhu (°C)', color: 'var(--warning)' },
   avg_alkohol: { label: 'Rata-rata alkohol', color: 'var(--eco-overspeed)' },
   avg_denyut: { label: 'Rata-rata denyut', color: 'var(--success)' },
+  avg_tidur: { label: 'Rata-rata tidur (jam)', color: 'var(--info)' },
+  pct_fatigue: { label: '% fatigue abnormal', color: 'var(--warning)' },
+  pct_mata: { label: '% mata abnormal', color: 'var(--accent)' },
 }
 
 const PARETO_CONFIG: ChartConfig = {
@@ -97,12 +102,34 @@ const PARETO_CONFIG: ChartConfig = {
 }
 
 const HASIL_COLORS: Record<string, string> = {
-  LAYAK: 'var(--success)',
-  PERHATIAN: 'var(--warning)',
-  TIDAK_LAYAK: 'var(--danger)',
+  OK: 'var(--success)',
+  FIT_WITH_RESTRICTION: 'var(--warning)',
+  NG: 'var(--danger)',
 }
 
-const METRICS: Record<MetricKey, { label: string; barField: 'abn_tensi' | 'abn_suhu' | 'alkohol_n' | 'abn_denyut'; lines: { key: string; color: string }[]; note: string }> = {
+function hasilLabel(hasil: string): string {
+  if (hasil === 'OK') return 'OK'
+  if (hasil === 'FIT_WITH_RESTRICTION') return 'Fit With Restriction'
+  if (hasil === 'NG') return 'NG'
+  return hasil
+}
+
+function hasilBadgeVariant(hasil: string): 'success' | 'warning' | 'danger' | 'neutral' {
+  if (hasil === 'OK') return 'success'
+  if (hasil === 'FIT_WITH_RESTRICTION') return 'warning'
+  if (hasil === 'NG') return 'danger'
+  return 'neutral'
+}
+
+const METRICS: Record<
+  MetricKey,
+  {
+    label: string
+    barField: 'abn_tensi' | 'abn_suhu' | 'alkohol_n' | 'abn_denyut' | 'abn_tidur' | 'abn_fatigue' | 'abn_mata'
+    lines: { key: string; color: string }[]
+    note: string
+  }
+> = {
   tensi: {
     label: 'Tensi',
     barField: 'abn_tensi',
@@ -130,16 +157,28 @@ const METRICS: Record<MetricKey, { label: string; barField: 'abn_tensi' | 'abn_s
     lines: [{ key: 'avg_denyut', color: 'var(--success)' }],
     note: 'Abnormal: <60 atau >100 x/mnt. Rata-rata hanya dari data sheet (era web mencatat angka tetap).',
   },
-}
-
-function hasilBadgeVariant(hasil: string): 'success' | 'warning' | 'danger' | 'neutral' {
-  if (hasil === 'LAYAK') return 'success'
-  if (hasil === 'PERHATIAN') return 'warning'
-  if (hasil === 'TIDAK_LAYAK') return 'danger'
-  return 'neutral'
+  tidur: {
+    label: 'Tidur',
+    barField: 'abn_tidur',
+    lines: [{ key: 'avg_tidur', color: 'var(--info)' }],
+    note: 'Kurang tidur: <6 jam (hanya tercatat di data sheet).',
+  },
+  fatigue: {
+    label: 'Fatigue',
+    barField: 'abn_fatigue',
+    lines: [{ key: 'pct_fatigue', color: 'var(--warning)' }],
+    note: 'Garis = % pemeriksaan dengan fatigue abnormal per hari.',
+  },
+  mata: {
+    label: 'Mata',
+    barField: 'abn_mata',
+    lines: [{ key: 'pct_mata', color: 'var(--accent)' }],
+    note: 'Garis = % pemeriksaan dengan mata/snellen abnormal per hari.',
+  },
 }
 
 export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, detail: string, tone?: 'info' | 'success' | 'warning' | 'danger', target?: string) => void }) {
+  const prefersReducedMotion = useReducedMotion()
   const [mode, setMode] = React.useState<PeriodMode>('daily')
   const [dayFrom, setDayFrom] = React.useState(() => toIsoLocal(addDaysLocal(todayLocal(), -29)))
   const [dayTo, setDayTo] = React.useState(() => toIsoLocal(todayLocal()))
@@ -155,6 +194,8 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
   const [metric, setMetric] = React.useState<MetricKey>('tensi')
   const [queryInput, setQueryInput] = React.useState('')
   const [search, setSearch] = React.useState('')
+  const [paretoHover, setParetoHover] = React.useState<number | null>(null)
+  const [trendHover, setTrendHover] = React.useState<number | null>(null)
 
   React.useEffect(() => {
     const t = window.setTimeout(() => setSearch(queryInput.trim()), 300)
@@ -177,6 +218,7 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
   const { kpi, loading: kpiLoading } = useTenkoKpi(baseFilters)
   const { points: trendPoints, loading: trendLoading } = useTenkoTrend(baseFilters)
   const { rows: paretoRows, loading: paretoLoading } = useTenkoPareto(baseFilters)
+  const { rows: causeRows, loading: causesLoading } = useTenkoCauses(baseFilters)
   const { rows: statusRows, loading: statusLoading } = useTenkoStatus(baseFilters)
   const { rows: checkRows, total: checkTotal, loading: checksLoading, loadMore } = useTenkoChecks(checkFilters)
   const options = useTenkoOptions()
@@ -229,17 +271,56 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
     })
   }, [paretoRows])
 
+  const causesMax = Math.max(1, ...causeRows.map((r) => r.total))
   const statusTotal = statusRows.reduce((s, r) => s + r.total, 0)
+  const okCount = statusRows.find((r) => r.hasil === 'OK')?.total ?? 0
+  const okPct = statusTotal > 0 ? Math.round((okCount / statusTotal) * 1000) / 10 : 0
   const metricCfg = METRICS[metric]
-  const trendData = trendPoints.map((p) => ({ ...p, abnormal: p[metricCfg.barField] }))
+  const trendData = trendPoints.map((p) => ({
+    ...p,
+    abnormal: p[metricCfg.barField],
+    pct_fatigue: p.total > 0 ? Math.round((p.abn_fatigue / p.total) * 1000) / 10 : 0,
+    pct_mata: p.total > 0 ? Math.round((p.abn_mata / p.total) * 1000) / 10 : 0,
+  }))
   const tickStyle = { fill: 'var(--text-soft)', fontSize: 11 } as const
+
+  // Fade-in stagger per batang + redup saat hover (pola Eco Driving / Planning)
+  const renderParetoShape = (props: BarShapeProps) => (
+    <motion.g
+      key={`pareto-${props.index}`}
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: paretoHover === null || paretoHover === props.index ? 1 : 0.35 }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(props.index, 24) * 0.015 }}
+    >
+      <Rectangle
+        x={props.x} y={props.y} width={props.width} height={props.height}
+        radius={props.radius} fill={props.fill} isAnimationActive={false}
+        onClick={props.onClick} onMouseEnter={props.onMouseEnter} onMouseLeave={props.onMouseLeave}
+      />
+    </motion.g>
+  )
+
+  const renderTrendShape = (props: BarShapeProps) => (
+    <motion.g
+      key={`trend-${props.index}`}
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: trendHover === null || trendHover === props.index ? 1 : 0.35 }}
+      transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(props.index, 24) * 0.015 }}
+    >
+      <Rectangle
+        x={props.x} y={props.y} width={props.width} height={props.height}
+        radius={props.radius} fill={props.fill} isAnimationActive={false}
+        onClick={props.onClick} onMouseEnter={props.onMouseEnter} onMouseLeave={props.onMouseLeave}
+      />
+    </motion.g>
+  )
 
   const scoreCards = [
     {
       key: null as FlagFilter,
       label: 'Total Checkup',
       value: kpiLoading ? '…' : kpi.total.toLocaleString('id-ID'),
-      sub: `Layak ${kpi.layak.toLocaleString('id-ID')} · Perhatian ${kpi.perhatian.toLocaleString('id-ID')}`,
+      sub: `OK ${kpi.layak.toLocaleString('id-ID')} · FWR ${kpi.perhatian.toLocaleString('id-ID')}`,
       Icon: ClipboardCheck,
       color: 'var(--accent)',
     },
@@ -268,10 +349,10 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
       color: 'var(--eco-overspeed)',
     },
     {
-      key: 'tidak_layak' as FlagFilter,
-      label: 'Tidak Layak',
+      key: 'ng' as FlagFilter,
+      label: 'NG',
       value: kpiLoading ? '…' : kpi.tidak_layak.toLocaleString('id-ID'),
-      sub: 'Dihentikan / restricted',
+      sub: 'Tidak layak berangkat',
       Icon: OctagonAlert,
       color: 'var(--danger)',
     },
@@ -283,7 +364,7 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
         <div>
           <h1>Dashboard Tenko</h1>
           <p className="fleetora-muted mt-1 text-[11px]">
-            Hasil pemeriksaan driver &amp; assistant — sheet lama dan input web digabung · {rangeLabel}
+            Hasil pemeriksaan kesehatan driver &amp; assistant — sheet lama dan input web digabung · {rangeLabel}
           </p>
         </div>
       </div>
@@ -358,7 +439,7 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
         {activeFlag && (
           <span className="fleetora-actchip">
             <span>
-              {activeFlag === 'tensi' ? 'Tensi abnormal saja' : activeFlag === 'suhu' ? 'Suhu abnormal saja' : activeFlag === 'alkohol' ? 'Alkohol terdeteksi' : 'Tidak layak saja'}
+              {activeFlag === 'tensi' ? 'Tensi abnormal saja' : activeFlag === 'suhu' ? 'Suhu abnormal saja' : activeFlag === 'alkohol' ? 'Alkohol terdeteksi' : 'NG saja'}
             </span>
             <button type="button" aria-label="Hapus filter kartu skor" onClick={() => setActiveFlag(null)}>
               <OctagonAlert size={12} aria-hidden="true" />
@@ -420,7 +501,7 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
               <div className="min-w-0">
                 <CardTitle className="text-[15px]">Pareto Abnormalitas</CardTitle>
                 <CardDescription className="mt-1.5">
-                  Semua jenis temuan sekaligus, terurut terbanyak — garisnya kumulatif terhadap total temuan.
+                  Semua jenis temuan kesehatan, terurut terbanyak — garisnya kumulatif terhadap total temuan.
                 </CardDescription>
               </div>
               <Badge variant="neutral">{rangeLabel}</Badge>
@@ -435,13 +516,23 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
                 </div>
               ) : (
                 <ChartContainer config={PARETO_CONFIG} className="h-[240px] w-full">
-                  <ComposedChart data={paretoData} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-                    <CartesianGrid vertical={false} />
-                    <XAxis dataKey="kategori" tickLine={false} axisLine={false} tick={{ ...tickStyle, fontSize: 10 }} interval={0} angle={-18} textAnchor="end" height={52} />
-                    <YAxis yAxisId="left" width={44} tickLine={false} axisLine={false} tick={tickStyle} allowDecimals={false} />
+                  <ComposedChart data={paretoData} layout="vertical" margin={{ top: 4, right: 56, bottom: 0, left: 0 }} onMouseLeave={() => setParetoHover(null)}>
+                    <CartesianGrid horizontal={false} />
+                    <XAxis type="number" tickLine={false} axisLine={false} tick={tickStyle} allowDecimals={false} />
+                    <YAxis yAxisId="left" type="category" dataKey="kategori" width={150} tickLine={false} axisLine={false} tick={{ ...tickStyle, fontSize: 11 }} />
                     <YAxis yAxisId="right" orientation="right" width={44} tickLine={false} axisLine={false} tick={tickStyle} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
                     <ChartTooltip content={<ChartTooltipContent formatter={(value, name) => (name === 'Kumulatif %' ? `${Number(value ?? 0)}%` : `${Number(value ?? 0).toLocaleString('id-ID')} kasus`)} />} />
-                    <Bar yAxisId="left" dataKey="total" name="Kasus" fill="var(--accent)" radius={[6, 6, 0, 0]} maxBarSize={44} isAnimationActive={false} />
+                    <Bar
+                      yAxisId="left"
+                      dataKey="total"
+                      name="Kasus"
+                      fill="var(--accent)"
+                      radius={[0, 6, 6, 0]}
+                      maxBarSize={26}
+                      isAnimationActive={false}
+                      shape={renderParetoShape}
+                      onMouseEnter={(_, index) => setParetoHover(index)}
+                    />
                     <Line yAxisId="right" type="monotone" dataKey="kumulatif" name="Kumulatif %" stroke="var(--text-muted)" strokeWidth={2} dot={false} isAnimationActive={false} />
                   </ComposedChart>
                 </ChartContainer>
@@ -451,8 +542,113 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
 
           <Card className="fleetora-eco-card overflow-hidden">
             <CardHeader className="pb-2">
+              <CardTitle className="text-[15px]">Cause Breakdown</CardTitle>
+              <CardDescription className="mt-1.5">Rincian penyebab di balik temuan.</CardDescription>
+            </CardHeader>
+            <CardContent className="px-5 pb-5">
+              {causesLoading ? (
+                <div className="grid gap-2" aria-hidden="true">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="fleetora-skeleton fleetora-skeleton-line" style={{ width: `${88 - i * 10}%` }} />
+                  ))}
+                </div>
+              ) : causeRows.length === 0 ? (
+                <div className="fleetora-violations-empty" style={{ minHeight: 180 }}>
+                  <b>Tidak ada penyebab abnormal.</b>
+                  <small>Semua pemeriksaan pada periode ini bersih.</small>
+                </div>
+              ) : (
+                <div className="grid gap-3">
+                  {causeRows.map((row, i) => (
+                    <div key={row.kategori}>
+                      <div className="flex items-baseline justify-between gap-3 text-[11px]">
+                        <span className="text-[var(--text-muted)]">{row.kategori}</span>
+                        <b className="tabular-nums text-[var(--text-primary)]">{row.total.toLocaleString('id-ID')}</b>
+                      </div>
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--surface-raised)]">
+                        <motion.div
+                          className="h-full rounded-full"
+                          style={{ background: 'var(--accent)' }}
+                          initial={prefersReducedMotion ? false : { width: 0 }}
+                          animate={{ width: `${Math.max(2, (row.total / causesMax) * 100)}%` }}
+                          transition={{ duration: prefersReducedMotion ? 0.01 : 0.5, delay: prefersReducedMotion ? 0 : i * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </Reveal>
+
+      <Reveal index={3}>
+        <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
+          <Card className="fleetora-eco-card overflow-hidden">
+            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
+              <div className="min-w-0">
+                <CardTitle className="text-[15px]">Analisis {metricCfg.label} per Hari</CardTitle>
+                <CardDescription className="mt-1.5">
+                  Batang = jumlah abnormal metrik terpilih per hari · garis = rata-ratanya. {metricCfg.note}
+                </CardDescription>
+              </div>
+              <Tabs value={metric} onValueChange={(v) => setMetric(v as MetricKey)}>
+                <TabsList aria-label="Metrik vital tenko" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
+                  {(Object.keys(METRICS) as MetricKey[]).map((key) => (
+                    <TabsTrigger key={key} value={key}>
+                      {METRICS[key].label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </CardHeader>
+            <CardContent className="px-5 pb-5">
+              {trendLoading ? (
+                <div className="fleetora-skeleton fleetora-eco-chart-skeleton" style={{ height: 260 }} aria-hidden="true" />
+              ) : (
+                <ChartContainer config={TREND_CONFIG} className="h-[260px] w-full">
+                  <ComposedChart data={trendData} margin={{ top: 8, right: 12, bottom: 0, left: 0 }} onMouseLeave={() => setTrendHover(null)}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} tick={tickStyle} />
+                    <YAxis yAxisId="left" width={44} tickLine={false} axisLine={false} tick={tickStyle} allowDecimals={false} />
+                    <YAxis yAxisId="right" orientation="right" width={52} tickLine={false} axisLine={false} tick={tickStyle} domain={['auto', 'auto']} />
+                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <Bar
+                      yAxisId="left"
+                      dataKey="abnormal"
+                      name="Abnormal"
+                      fill="var(--danger)"
+                      radius={[5, 5, 0, 0]}
+                      maxBarSize={26}
+                      isAnimationActive={false}
+                      shape={renderTrendShape}
+                      onMouseEnter={(_, index) => setTrendHover(index)}
+                    />
+                    {metricCfg.lines.map((line) => (
+                      <Line
+                        key={line.key}
+                        yAxisId="right"
+                        type="monotone"
+                        dataKey={line.key}
+                        name={String(TREND_CONFIG[line.key]?.label ?? line.key)}
+                        stroke={line.color}
+                        strokeWidth={2.2}
+                        dot={false}
+                        connectNulls
+                        isAnimationActive={false}
+                      />
+                    ))}
+                  </ComposedChart>
+                </ChartContainer>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="fleetora-eco-card overflow-hidden">
+            <CardHeader className="pb-2">
               <CardTitle className="text-[15px]">Hasil Pemeriksaan</CardTitle>
-              <CardDescription className="mt-1.5">Distribusi layak, perlu perhatian, dan tidak layak.</CardDescription>
+              <CardDescription className="mt-1.5">OK, Fit With Restriction, dan NG.</CardDescription>
             </CardHeader>
             <CardContent className="px-5 pb-5">
               {statusLoading ? (
@@ -464,22 +660,31 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
                 </div>
               ) : (
                 <>
-                  <ChartContainer config={{}} className="mx-auto h-[190px] w-full max-w-[260px]">
-                    <PieChart>
-                      <Pie data={statusRows} dataKey="total" nameKey="hasil" innerRadius="62%" outerRadius="88%" paddingAngle={2} isAnimationActive={false}>
-                        {statusRows.map((row) => (
-                          <Cell key={row.hasil} fill={HASIL_COLORS[row.hasil] ?? 'var(--accent)'} />
-                        ))}
-                      </Pie>
-                      <ChartTooltip content={<ChartTooltipContent formatter={(value) => `${Number(value ?? 0).toLocaleString('id-ID')} cek`} />} />
-                    </PieChart>
-                  </ChartContainer>
+                  <div className="relative mx-auto h-[190px] w-full max-w-[260px]">
+                    <ChartContainer config={{}} className="h-full w-full">
+                      <PieChart>
+                        <Pie data={statusRows} dataKey="total" nameKey="hasil" innerRadius="62%" outerRadius="88%" paddingAngle={2} isAnimationActive={false}>
+                          {statusRows.map((row) => (
+                            <Cell key={row.hasil} fill={HASIL_COLORS[row.hasil] ?? 'var(--accent)'} />
+                          ))}
+                        </Pie>
+                        <ChartTooltip content={<ChartTooltipContent formatter={(value) => `${Number(value ?? 0).toLocaleString('id-ID')} cek`} />} />
+                      </PieChart>
+                    </ChartContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
+                      <b className="font-heading text-[26px] font-semibold leading-none tabular-nums text-[var(--text-primary)]">
+                        {okPct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%
+                      </b>
+                      <span className="mt-1 text-[10px] font-semibold tracking-wide text-[var(--text-muted)] uppercase">OK</span>
+                      <span className="mt-0.5 text-[10px] tabular-nums text-[var(--text-soft)]">{statusTotal.toLocaleString('id-ID')} cek</span>
+                    </div>
+                  </div>
                   <div className="mt-2 grid gap-1.5">
                     {statusRows.map((row) => (
                       <div key={row.hasil} className="flex items-center justify-between text-[11px]">
                         <span className="flex items-center gap-2 text-[var(--text-muted)]">
                           <i className="size-2 rounded-full" style={{ background: HASIL_COLORS[row.hasil] ?? 'var(--accent)' }} aria-hidden="true" />
-                          {row.hasil === 'LAYAK' ? 'Layak' : row.hasil === 'PERHATIAN' ? 'Perlu perhatian' : 'Tidak layak'}
+                          {hasilLabel(row.hasil)}
                         </span>
                         <b className="tabular-nums text-[var(--text-primary)]">
                           {row.total.toLocaleString('id-ID')} · {statusTotal > 0 ? Math.round((row.total / statusTotal) * 1000) / 10 : 0}%
@@ -492,58 +697,6 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
             </CardContent>
           </Card>
         </div>
-      </Reveal>
-
-      <Reveal index={3}>
-        <Card className="fleetora-eco-card overflow-hidden">
-          <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
-            <div className="min-w-0">
-              <CardTitle className="text-[15px]">Analisis {metricCfg.label} per Hari</CardTitle>
-              <CardDescription className="mt-1.5">
-                Batang = jumlah abnormal metrik terpilih per hari · garis = rata-ratanya. {metricCfg.note}
-              </CardDescription>
-            </div>
-            <Tabs value={metric} onValueChange={(v) => setMetric(v as MetricKey)}>
-              <TabsList aria-label="Metrik vital tenko" className="max-w-full overflow-x-auto fleetora-tabs-scroll">
-                {(Object.keys(METRICS) as MetricKey[]).map((key) => (
-                  <TabsTrigger key={key} value={key}>
-                    {METRICS[key].label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          </CardHeader>
-          <CardContent className="px-5 pb-5">
-            {trendLoading ? (
-              <div className="fleetora-skeleton fleetora-eco-chart-skeleton" style={{ height: 260 }} aria-hidden="true" />
-            ) : (
-              <ChartContainer config={TREND_CONFIG} className="h-[260px] w-full">
-                <ComposedChart data={trendData} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-                  <CartesianGrid vertical={false} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} tick={tickStyle} />
-                  <YAxis yAxisId="left" width={44} tickLine={false} axisLine={false} tick={tickStyle} allowDecimals={false} />
-                  <YAxis yAxisId="right" orientation="right" width={52} tickLine={false} axisLine={false} tick={tickStyle} domain={['auto', 'auto']} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar yAxisId="left" dataKey="abnormal" name="Abnormal" fill="var(--danger)" radius={[5, 5, 0, 0]} maxBarSize={26} isAnimationActive={false} />
-                  {metricCfg.lines.map((line) => (
-                    <Line
-                      key={line.key}
-                      yAxisId="right"
-                      type="monotone"
-                      dataKey={line.key}
-                      name={String(TREND_CONFIG[line.key]?.label ?? line.key)}
-                      stroke={line.color}
-                      strokeWidth={2.2}
-                      dot={false}
-                      connectNulls
-                      isAnimationActive={false}
-                    />
-                  ))}
-                </ComposedChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
       </Reveal>
 
       <Reveal index={4}>
@@ -571,18 +724,18 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
                 <thead>
                   <tr>
                     <th>Tanggal / Sumber</th><th>Personel</th><th>Armada</th><th>Area / Customer</th>
-                    <th>Tensi</th><th>Denyut</th><th>Suhu</th><th>Alkohol</th><th>Hasil</th><th>Keterangan</th>
+                    <th>Tensi</th><th>Denyut</th><th>Suhu</th><th>Tidur</th><th>Alkohol</th><th>Hasil</th><th>Keterangan</th>
                   </tr>
                 </thead>
                 <tbody>
                   {checksLoading && checkRows.length === 0 ? (
-                    <tr><td colSpan={10}><div className="fleetora-skeleton fleetora-skeleton-line" style={{ margin: '10px 4px' }} aria-hidden="true" /></td></tr>
+                    <tr><td colSpan={11}><div className="fleetora-skeleton fleetora-skeleton-line" style={{ margin: '10px 4px' }} aria-hidden="true" /></td></tr>
                   ) : checkRows.map((row: TenkoCheckRow, i: number) => {
-                    const tensiAbn = (row.sistolik ?? 0) >= 130 || (row.diastolik ?? 0) >= 85 || ((row.sistolik ?? 999) < 90 && row.sistolik !== null)
+                    const tensiAbn = (row.sistolik ?? 0) >= 130 || (row.diastolik ?? 0) >= 85 || (row.sistolik !== null && row.sistolik < 90)
                     return (
                       <tr
                         key={`${row.src}-${row.tanggal}-${row.driver_name}-${i}`}
-                        onClick={() => onNotify?.(row.driver_name, `${row.tanggal} · ${row.nopol || '—'} · ${row.hasil}`, row.hasil === 'TIDAK_LAYAK' ? 'danger' : row.hasil === 'PERHATIAN' ? 'warning' : 'success')}
+                        onClick={() => onNotify?.(row.driver_name, `${row.tanggal} · ${row.nopol || '—'} · ${hasilLabel(row.hasil)}`, row.hasil === 'NG' ? 'danger' : row.hasil === 'FIT_WITH_RESTRICTION' ? 'warning' : 'success')}
                         style={{ cursor: 'pointer' }}
                       >
                         <td>
@@ -609,11 +762,12 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
                         </td>
                         <td>{row.denyut ?? '—'}</td>
                         <td>{row.suhu !== null ? `${Number(row.suhu).toLocaleString('id-ID')}°` : '—'}</td>
+                        <td>{row.tidur !== null && row.tidur !== undefined ? `${Number(row.tidur).toLocaleString('id-ID')} jam` : '—'}</td>
                         <td style={(row.alkohol ?? 0) > 0 ? { color: 'var(--danger)' } : undefined}>{row.alkohol ?? '—'}</td>
                         <td>
                           <Badge variant={hasilBadgeVariant(row.hasil)}>
                             <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-                            {row.hasil === 'LAYAK' ? 'Layak' : row.hasil === 'PERHATIAN' ? 'Perhatian' : 'Tidak Layak'}
+                            {hasilLabel(row.hasil)}
                           </Badge>
                         </td>
                         <td>{row.fail_reason || row.fatigue || row.mata || '—'}</td>
@@ -621,7 +775,7 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
                     )
                   })}
                   {!checksLoading && checkRows.length === 0 && (
-                    <tr><td className="fleetora-empty-state" colSpan={10}>Tidak ada pemeriksaan yang cocok dengan filter ini.</td></tr>
+                    <tr><td className="fleetora-empty-state" colSpan={11}>Tidak ada pemeriksaan yang cocok dengan filter ini.</td></tr>
                   )}
                 </tbody>
               </table>

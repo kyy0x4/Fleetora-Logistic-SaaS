@@ -28,6 +28,7 @@ import {
   planningTripsDemo,
   planningTujuanDemo,
   tenkoChecksDemo,
+  tenkoCausesDemo,
   tenkoKpiDemo,
   tenkoParetoDemo,
   tenkoStatusDemo,
@@ -53,6 +54,7 @@ import {
   type PlanningKpi,
   type PlanningTrendPoint,
   type PlanningTripRow,
+  type TenkoCauseRow,
   type TenkoCheckRow,
   type TenkoKpi,
   type TenkoParetoRow,
@@ -1546,6 +1548,11 @@ export function useTenkoPareto(filters: TenkoFilters) {
   return useTenkoRows<TenkoParetoRow>('fleetora_tenko_pareto', tenkoRpcParams(filters), () => tenkoParetoDemo)
 }
 
+/** Cause breakdown abnormalitas kesehatan (rincian penyebab di samping Pareto). */
+export function useTenkoCauses(filters: TenkoFilters) {
+  return useTenkoRows<TenkoCauseRow>('fleetora_tenko_causes', tenkoRpcParams(filters), () => tenkoCausesDemo)
+}
+
 /** Distribusi hasil pemeriksaan tenko (donut). */
 export function useTenkoStatus(filters: TenkoFilters) {
   return useTenkoRows<TenkoStatusRow>('fleetora_tenko_status', tenkoRpcParams(filters), () => tenkoStatusDemo)
@@ -1569,7 +1576,7 @@ function filterTenkoDemo(rows: TenkoCheckRow[], f: TenkoCheckFilters): TenkoChec
     if (f.flag === 'tensi' && !((r.sistolik ?? 0) >= 130 || (r.diastolik ?? 0) >= 85)) return false
     if (f.flag === 'suhu' && !((r.suhu ?? 0) > 37.5)) return false
     if (f.flag === 'alkohol' && !((r.alkohol ?? 0) > 0)) return false
-    if (f.flag === 'tidak_layak' && r.hasil !== 'TIDAK_LAYAK') return false
+    if ((f.flag === 'tidak_layak' || f.flag === 'ng') && r.hasil !== 'NG') return false
     if (term && !`${r.driver_name} ${r.nopol} ${r.area} ${r.customer} ${r.rute} ${r.fail_reason}`.toLowerCase().includes(term)) return false
     return true
   })

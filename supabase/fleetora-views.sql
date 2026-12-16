@@ -1316,10 +1316,11 @@ GRANT EXECUTE ON FUNCTION public.fleetora_dashboard_tenko(int) TO anon, authenti
 -- diastolik>=85 / sistolik<90 / diastolik<60; suhu >37.5 / <35.5; alkohol >0;
 -- denyut <60 / >100; SpO2 <95. Hasil: TIDAK_LAYAK bila status web
 -- RESTRICTED/BLOCKED atau alkohol terdeteksi; PERHATIAN bila ada flag vital
--- abnormal lain; selebihnya LAYAK.
+-- abnormal lain; selebihnya OK. (Label tampil: OK / Fit With Restriction / NG.)
 -- ===========================================================================
 
-CREATE OR REPLACE VIEW public.fleetora_tenko_parsed AS
+DROP VIEW IF EXISTS public.fleetora_tenko_parsed CASCADE;
+CREATE VIEW public.fleetora_tenko_parsed AS
 WITH sheet AS (
   SELECT
     'sheet'::text AS src, t.tanggal,
@@ -1337,7 +1338,8 @@ WITH sheet AS (
     NULL::text AS status_raw, ''::text AS fail_reason,
     coalesce(t.tim_tenko, '') AS checker,
     t.created_at,
-    coalesce(d.avatar_url, d.coaching_photo_url) AS avatar
+    coalesce(d.avatar_url, d.coaching_photo_url) AS avatar,
+    t.rest_time::numeric AS tidur
   FROM public.tenko t
   LEFT JOIN public.drivers d ON d.id = t.driver_id
   WHERE t.tanggal BETWEEN DATE '2020-01-01' AND DATE '2100-01-01'
@@ -1360,7 +1362,8 @@ web AS (
     c.status AS status_raw, coalesce(c.fail_reason, '') AS fail_reason,
     coalesce(c.checked_by, '') AS checker,
     c.created_at,
-    d.avatar_url AS avatar
+    d.avatar_url AS avatar,
+    NULL::numeric AS tidur
   FROM public.tenko_checks c
   LEFT JOIN public.drivers d ON d.id = CASE WHEN c.driver_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN c.driver_id::uuid END
 ),
@@ -1374,14 +1377,22 @@ SELECT *,
   (fail_reason ILIKE '%APD%') AS f_apd,
   (fail_reason ILIKE '%Dokumen%') AS f_dokumen,
   (fail_reason ILIKE '%Hipertensi%') AS f_hipertensi,
+  coalesce(tidur < 6, false) AS f_tidur,
+  coalesce(nullif(upper(btrim(coalesce(fatigue, ''))), '') NOT IN ('OK', 'NORMAL'), false) AS f_fatigue,
+  coalesce(nullif(upper(btrim(coalesce(mata, ''))), '') NOT IN ('OK', 'NORMAL'), false)
+    OR coalesce(nullif(upper(btrim(coalesce(snellen, ''))), '') NOT LIKE '%OK%', false) AS f_mata,
   CASE
-    WHEN status_raw IN ('RESTRICTED', 'BLOCKED') OR coalesce(alkohol, 0) > 0 THEN 'TIDAK_LAYAK'
+    WHEN coalesce(alkohol, 0) > 0 OR status_raw = 'BLOCKED'
+      OR coalesce(sistolik >= 160 OR diastolik >= 100 OR suhu >= 38.5, false) THEN 'NG'
     WHEN coalesce(sistolik >= 130 OR diastolik >= 85 OR sistolik < 90 OR diastolik < 60, false)
       OR coalesce(suhu > 37.5 OR suhu < 35.5, false)
       OR coalesce(denyut < 60 OR denyut > 100, false)
       OR coalesce(spo2 < 95, false)
-      OR fail_reason ILIKE '%Hipertensi%' THEN 'PERHATIAN'
-    ELSE 'LAYAK'
+      OR coalesce(tidur < 6, false)
+      OR coalesce(nullif(upper(btrim(coalesce(fatigue, ''))), '') NOT IN ('OK', 'NORMAL'), false)
+      OR fail_reason ILIKE '%Hipertensi%'
+      OR status_raw = 'RESTRICTED' THEN 'FIT_WITH_RESTRICTION'
+    ELSE 'OK'
   END AS hasil
 FROM u;
 
@@ -1424,9 +1435,9 @@ BEGIN
     count(*) FILTER (WHERE x.f_suhu)::int,
     count(*) FILTER (WHERE x.f_alkohol)::int,
     count(*) FILTER (WHERE x.f_denyut)::int,
-    count(*) FILTER (WHERE x.hasil = 'TIDAK_LAYAK')::int,
-    count(*) FILTER (WHERE x.hasil = 'PERHATIAN')::int,
-    count(*) FILTER (WHERE x.hasil = 'LAYAK')::int,
+    count(*) FILTER (WHERE x.hasil = 'NG')::int,
+    count(*) FILTER (WHERE x.hasil = 'FIT_WITH_RESTRICTION')::int,
+    count(*) FILTER (WHERE x.hasil = 'OK')::int,
     round(avg(x.sistolik)::numeric, 1),
     round(avg(x.diastolik)::numeric, 1)
   FROM public.fleetora_tenko_parsed x
@@ -1438,12 +1449,14 @@ END;
 $$;
 
 -- RPC: tren harian (total, abnormal per jenis, rata-rata vital); denyut hanya dari era sheet (web = dummy 97)
+DROP FUNCTION IF EXISTS public.fleetora_tenko_trend(date, date, text, text, text);
 CREATE OR REPLACE FUNCTION public.fleetora_tenko_trend(
   p_start date DEFAULT NULL, p_end date DEFAULT NULL,
   p_area text DEFAULT NULL, p_customer text DEFAULT NULL, p_personel text DEFAULT NULL
 )
 RETURNS TABLE(bucket date, total int, abn_tensi int, abn_suhu int, alkohol_n int, abn_denyut int,
-              avg_sistolik numeric, avg_diastolik numeric, avg_suhu numeric, avg_alkohol numeric, avg_denyut numeric)
+              abn_tidur int, abn_fatigue int, abn_mata int,
+              avg_sistolik numeric, avg_diastolik numeric, avg_suhu numeric, avg_alkohol numeric, avg_denyut numeric, avg_tidur numeric)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_start date; v_end date; v_max date; tmp date;
 BEGIN
@@ -1465,11 +1478,15 @@ BEGIN
     count(*) FILTER (WHERE x.f_suhu)::int,
     count(*) FILTER (WHERE x.f_alkohol)::int,
     count(*) FILTER (WHERE x.f_denyut)::int,
+    count(*) FILTER (WHERE x.f_tidur)::int,
+    count(*) FILTER (WHERE x.f_fatigue)::int,
+    count(*) FILTER (WHERE x.f_mata)::int,
     round(avg(x.sistolik)::numeric, 1),
     round(avg(x.diastolik)::numeric, 1),
     round(avg(x.suhu)::numeric, 2),
     round(avg(x.alkohol)::numeric, 2),
-    round(avg(x.denyut) FILTER (WHERE x.src = 'sheet')::numeric, 1)
+    round(avg(x.denyut) FILTER (WHERE x.src = 'sheet')::numeric, 1),
+    round(avg(x.tidur)::numeric, 1)
   FROM days
   LEFT JOIN public.fleetora_tenko_parsed x ON x.tanggal = days.d
     AND (p_area IS NULL OR x.area = p_area)
@@ -1509,13 +1526,13 @@ BEGIN
   ),
   u AS (
     SELECT 'Tensi abnormal'::text AS kategori FROM src WHERE f_tensi
-    UNION ALL SELECT 'Hipertensi (catatan)' FROM src WHERE f_hipertensi
     UNION ALL SELECT 'Suhu abnormal' FROM src WHERE f_suhu
     UNION ALL SELECT 'Alkohol terdeteksi' FROM src WHERE f_alkohol
     UNION ALL SELECT 'Denyut abnormal' FROM src WHERE f_denyut
     UNION ALL SELECT 'SpO2 rendah' FROM src WHERE f_spo2
-    UNION ALL SELECT 'APD belum lengkap' FROM src WHERE f_apd
-    UNION ALL SELECT 'Dokumen belum lengkap' FROM src WHERE f_dokumen
+    UNION ALL SELECT 'Fatigue' FROM src WHERE f_fatigue
+    UNION ALL SELECT 'Mata' FROM src WHERE f_mata
+    UNION ALL SELECT 'Tidur kurang' FROM src WHERE f_tidur
   )
   SELECT u.kategori, count(*)::int FROM u GROUP BY 1 ORDER BY 2 DESC;
 END;
@@ -1548,7 +1565,53 @@ BEGIN
     AND (p_customer IS NULL OR x.customer = p_customer)
     AND (p_personel IS NULL OR (p_personel = 'assistant' AND x.is_assistant) OR (p_personel = 'driver' AND NOT x.is_assistant))
   GROUP BY 1
-  ORDER BY CASE x.hasil WHEN 'LAYAK' THEN 0 WHEN 'PERHATIAN' THEN 1 ELSE 2 END;
+  ORDER BY CASE x.hasil WHEN 'OK' THEN 0 WHEN 'FIT_WITH_RESTRICTION' THEN 1 ELSE 2 END;
+END;
+$$;
+
+-- RPC: cause breakdown — rincian penyebab abnormalitas kesehatan (di samping Pareto)
+CREATE OR REPLACE FUNCTION public.fleetora_tenko_causes(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_area text DEFAULT NULL, p_customer text DEFAULT NULL, p_personel text DEFAULT NULL
+)
+RETURNS TABLE(kategori text, total int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date; v_today date := CURRENT_DATE;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(x.tanggal) INTO v_max FROM public.fleetora_tenko_parsed x;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  WITH src AS (
+    SELECT * FROM public.fleetora_tenko_parsed x
+    WHERE x.tanggal BETWEEN v_start AND v_end
+      AND (p_area IS NULL OR x.area = p_area)
+      AND (p_customer IS NULL OR x.customer = p_customer)
+      AND (p_personel IS NULL OR (p_personel = 'assistant' AND x.is_assistant) OR (p_personel = 'driver' AND NOT x.is_assistant))
+  ),
+  u AS (
+    SELECT 'Hipertensi berat'::text AS kategori FROM src WHERE coalesce(sistolik >= 160 OR diastolik >= 100, false)
+    UNION ALL SELECT 'Tensi tinggi' FROM src
+      WHERE coalesce(sistolik >= 130 OR diastolik >= 85, false) AND NOT coalesce(sistolik >= 160 OR diastolik >= 100, false)
+    UNION ALL SELECT 'Tensi rendah' FROM src WHERE coalesce(sistolik < 90 OR diastolik < 60, false)
+    UNION ALL SELECT 'Suhu tinggi' FROM src WHERE coalesce(suhu > 37.5, false)
+    UNION ALL SELECT 'Suhu rendah' FROM src WHERE coalesce(suhu < 35.5, false)
+    UNION ALL SELECT 'Alkohol terdeteksi' FROM src WHERE f_alkohol
+    UNION ALL SELECT 'Denyut tinggi' FROM src WHERE coalesce(denyut > 100, false)
+    UNION ALL SELECT 'Denyut rendah' FROM src WHERE coalesce(denyut < 60, false)
+    UNION ALL SELECT 'SpO2 rendah' FROM src WHERE f_spo2
+    UNION ALL SELECT 'Fatigue' FROM src WHERE f_fatigue
+    UNION ALL SELECT 'Mata' FROM src WHERE f_mata
+    UNION ALL SELECT 'Tidur kurang (<6 jam)' FROM src WHERE f_tidur
+  )
+  SELECT u.kategori, count(*)::int FROM u GROUP BY 1 ORDER BY 2 DESC;
 END;
 $$;
 
@@ -1562,7 +1625,7 @@ CREATE OR REPLACE FUNCTION public.fleetora_tenko_checks(
 )
 RETURNS TABLE(src text, tanggal date, driver_name text, is_assistant boolean, nopol text, area text, customer text,
               shift text, rute text, sistolik int, diastolik int, denyut int, suhu numeric, alkohol numeric, spo2 int,
-              mata text, fatigue text, status_raw text, fail_reason text, hasil text, avatar text, total_count bigint)
+              mata text, fatigue text, status_raw text, fail_reason text, hasil text, avatar text, tidur numeric, total_count bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE v_start date; v_end date; v_max date; tmp date;
 BEGIN
@@ -1579,7 +1642,7 @@ BEGIN
   RETURN QUERY
   SELECT x.src, x.tanggal, x.driver_name, x.is_assistant, x.nopol, x.area, x.customer,
     x.shift, x.rute, x.sistolik, x.diastolik, x.denyut, x.suhu, x.alkohol, x.spo2,
-    x.mata, x.fatigue, x.status_raw, x.fail_reason, x.hasil, x.avatar,
+    x.mata, x.fatigue, x.status_raw, x.fail_reason, x.hasil, x.avatar, x.tidur,
     count(*) OVER()::bigint
   FROM public.fleetora_tenko_parsed x
   WHERE x.tanggal BETWEEN v_start AND v_end
@@ -1590,7 +1653,7 @@ BEGIN
       OR (p_flag = 'tensi' AND x.f_tensi)
       OR (p_flag = 'suhu' AND x.f_suhu)
       OR (p_flag = 'alkohol' AND x.f_alkohol)
-      OR (p_flag = 'tidak_layak' AND x.hasil = 'TIDAK_LAYAK'))
+      OR (p_flag IN ('tidak_layak', 'ng') AND x.hasil = 'NG'))
     AND (p_search IS NULL
       OR coalesce(x.driver_name, '') ILIKE '%' || p_search || '%'
       OR coalesce(x.nopol, '') ILIKE '%' || p_search || '%'
@@ -1607,6 +1670,7 @@ GRANT EXECUTE ON FUNCTION public.fleetora_tenko_kpi(date, date, text, text, text
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_trend(date, date, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_pareto(date, date, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_status(date, date, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fleetora_tenko_causes(date, date, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_checks(date, date, text, text, text, text, text, int, int) TO anon, authenticated;
 
 -- Kunci hak akses view: default Supabase memberi ALL privilege ke anon/authenticated

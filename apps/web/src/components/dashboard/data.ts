@@ -498,12 +498,18 @@ export type TenkoTrendPoint = {
   abn_suhu: number
   alkohol_n: number
   abn_denyut: number
+  abn_tidur: number
+  abn_fatigue: number
+  abn_mata: number
   avg_sistolik: number | null
   avg_diastolik: number | null
   avg_suhu: number | null
   avg_alkohol: number | null
   avg_denyut: number | null
+  avg_tidur: number | null
 }
+
+export type TenkoCauseRow = { kategori: string; total: number }
 
 export type TenkoParetoRow = { kategori: string; total: number }
 export type TenkoStatusRow = { hasil: string; total: number }
@@ -529,6 +535,7 @@ export type TenkoCheckRow = {
   status_raw: string | null
   fail_reason: string
   hasil: string
+  tidur: number | null
   avatar?: string | null
   total_count?: number
 }
@@ -555,9 +562,16 @@ export const tenkoParetoDemo: TenkoParetoRow[] = [
 ]
 
 export const tenkoStatusDemo: TenkoStatusRow[] = [
-  { hasil: 'LAYAK', total: 211 },
-  { hasil: 'PERHATIAN', total: 71 },
-  { hasil: 'TIDAK_LAYAK', total: 4 },
+  { hasil: 'OK', total: 211 },
+  { hasil: 'FIT_WITH_RESTRICTION', total: 71 },
+  { hasil: 'NG', total: 4 },
+]
+
+export const tenkoCausesDemo: TenkoCauseRow[] = [
+  { kategori: 'Tensi tinggi', total: 68 },
+  { kategori: 'Hipertensi berat', total: 6 },
+  { kategori: 'Denyut tinggi', total: 3 },
+  { kategori: 'Tidur kurang (<6 jam)', total: 1 },
 ]
 
 export function tenkoTrendDemo(start: string, end: string): TenkoTrendPoint[] {
@@ -578,6 +592,10 @@ export function tenkoTrendDemo(start: string, end: string): TenkoTrendPoint[] {
       abn_suhu: 0,
       alkohol_n: 0,
       abn_denyut: i % 9 === 0 ? 1 : 0,
+      abn_tidur: i % 13 === 0 ? 1 : 0,
+      abn_fatigue: 0,
+      abn_mata: 0,
+      avg_tidur: 7.4 + ((i * 2) % 5) * 0.2,
       avg_sistolik: 118 + ((i * 5) % 9),
       avg_diastolik: 77 + ((i * 3) % 6),
       avg_suhu: 36.1 + ((i % 4) * 0.1),
@@ -588,12 +606,12 @@ export function tenkoTrendDemo(start: string, end: string): TenkoTrendPoint[] {
 }
 
 export const tenkoChecksDemo: TenkoCheckRow[] = [
-  { src: 'web', tanggal: '2026-12-15', driver_name: 'Budi Santoso', is_assistant: false, nopol: 'B 9123 UT', area: 'JBK', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-IKT', sistolik: 150, diastolik: 95, denyut: 88, suhu: 36.4, alkohol: 0, spo2: 98, mata: 'OK', fatigue: 'OK', status_raw: 'RESTRICTED', fail_reason: 'Hipertensi', hasil: 'TIDAK_LAYAK' },
-  { src: 'web', tanggal: '2026-12-15', driver_name: 'Agus Prasetyo', is_assistant: false, nopol: 'B 7822 KJ', area: 'TMMIN', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-PTB', sistolik: 124, diastolik: 80, denyut: 76, suhu: 36.2, alkohol: 0, spo2: 99, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'LAYAK' },
-  { src: 'web', tanggal: '2026-12-14', driver_name: 'Rudi Hartono', is_assistant: true, nopol: 'B 4451 TX', area: 'JBK', customer: 'YAMAHA', shift: 'NIGHT SHIFT', rute: 'IKT-IMPORT', sistolik: 136, diastolik: 88, denyut: 92, suhu: 36.8, alkohol: 0, spo2: 97, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'PERHATIAN' },
-  { src: 'sheet', tanggal: '2026-12-14', driver_name: 'Andi Wijaya', is_assistant: false, nopol: 'B 2109 RF', area: 'KARAWANG', customer: 'TOYOTA', shift: '', rute: '—', sistolik: 118, diastolik: 76, denyut: 72, suhu: 36.0, alkohol: 0, spo2: null, mata: 'OK', fatigue: 'NORMAL', status_raw: null, fail_reason: '', hasil: 'LAYAK' },
-  { src: 'web', tanggal: '2026-12-13', driver_name: 'Dewi Lestari', is_assistant: false, nopol: 'B 9039 KEI', area: 'NGORO', customer: 'BYD', shift: 'DAY SHIFT', rute: 'NKRW-MJKT', sistolik: 141, diastolik: 90, denyut: 98, suhu: 36.6, alkohol: 0, spo2: 96, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'PERHATIAN' },
-  { src: 'web', tanggal: '2026-12-12', driver_name: 'Sutrisno', is_assistant: true, nopol: 'B 9332 KEI', area: 'TMMIN', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-IKT', sistolik: 112, diastolik: 74, denyut: 80, suhu: 37.8, alkohol: 0, spo2: 98, mata: 'OK', fatigue: 'OK', status_raw: 'PENDING', fail_reason: 'APD belum lengkap (Helm)', hasil: 'PERHATIAN' },
+  { src: 'web', tanggal: '2026-12-15', driver_name: 'Budi Santoso', is_assistant: false, nopol: 'B 9123 UT', area: 'JBK', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-IKT', sistolik: 150, diastolik: 95, denyut: 88, suhu: 36.4, alkohol: 0, spo2: 98, mata: 'OK', fatigue: 'OK', status_raw: 'RESTRICTED', fail_reason: 'Hipertensi', hasil: 'NG', tidur: 7 },
+  { src: 'web', tanggal: '2026-12-15', driver_name: 'Agus Prasetyo', is_assistant: false, nopol: 'B 7822 KJ', area: 'TMMIN', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-PTB', sistolik: 124, diastolik: 80, denyut: 76, suhu: 36.2, alkohol: 0, spo2: 99, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'OK', tidur: 8 },
+  { src: 'web', tanggal: '2026-12-14', driver_name: 'Rudi Hartono', is_assistant: true, nopol: 'B 4451 TX', area: 'JBK', customer: 'YAMAHA', shift: 'NIGHT SHIFT', rute: 'IKT-IMPORT', sistolik: 136, diastolik: 88, denyut: 92, suhu: 36.8, alkohol: 0, spo2: 97, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'FIT_WITH_RESTRICTION', tidur: 6 },
+  { src: 'sheet', tanggal: '2026-12-14', driver_name: 'Andi Wijaya', is_assistant: false, nopol: 'B 2109 RF', area: 'KARAWANG', customer: 'TOYOTA', shift: '', rute: '—', sistolik: 118, diastolik: 76, denyut: 72, suhu: 36.0, alkohol: 0, spo2: null, mata: 'OK', fatigue: 'NORMAL', status_raw: null, fail_reason: '', hasil: 'OK', tidur: 8 },
+  { src: 'web', tanggal: '2026-12-13', driver_name: 'Dewi Lestari', is_assistant: false, nopol: 'B 9039 KEI', area: 'NGORO', customer: 'BYD', shift: 'DAY SHIFT', rute: 'NKRW-MJKT', sistolik: 141, diastolik: 90, denyut: 98, suhu: 36.6, alkohol: 0, spo2: 96, mata: 'OK', fatigue: 'OK', status_raw: 'READY', fail_reason: '', hasil: 'FIT_WITH_RESTRICTION', tidur: 6 },
+  { src: 'web', tanggal: '2026-12-12', driver_name: 'Sutrisno', is_assistant: true, nopol: 'B 9332 KEI', area: 'TMMIN', customer: 'TAM', shift: 'DAY SHIFT', rute: 'KCY-IKT', sistolik: 112, diastolik: 74, denyut: 80, suhu: 37.8, alkohol: 0, spo2: 98, mata: 'OK', fatigue: 'OK', status_raw: 'PENDING', fail_reason: 'APD belum lengkap (Helm)', hasil: 'FIT_WITH_RESTRICTION', tidur: 7 },
 ]
 
 export const LT_PROCESS_LABEL: Record<LtProcessKey, string> = {
