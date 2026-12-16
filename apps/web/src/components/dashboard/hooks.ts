@@ -54,6 +54,7 @@ import {
   type PlanningKpi,
   type PlanningTrendPoint,
   type PlanningTripRow,
+  type TenkoCauseDriverRow,
   type TenkoCauseRow,
   type TenkoCheckRow,
   type TenkoKpi,
@@ -1556,6 +1557,105 @@ export function useTenkoCauses(filters: TenkoFilters) {
 /** Distribusi hasil pemeriksaan tenko (donut). */
 export function useTenkoStatus(filters: TenkoFilters) {
   return useTenkoRows<TenkoStatusRow>('fleetora_tenko_status', tenkoRpcParams(filters), () => tenkoStatusDemo)
+}
+
+
+/** Drill-down Cause Breakdown: driver abnormal per penyebab (demo dikelompokkan dari data demo). */
+export function useTenkoCauseDrivers(filters: TenkoFilters, cause: string | null): {
+  rows: TenkoCauseDriverRow[]
+  live: boolean
+  loading: boolean
+} {
+  const [rows, setRows] = React.useState<TenkoCauseDriverRow[]>([])
+  const [live, setLive] = React.useState(false)
+  const [loading, setLoading] = React.useState(false)
+  const key = JSON.stringify({ ...filters, cause })
+
+  const applyDemo = React.useCallback(() => {
+    const matchCause = (r: TenkoCheckRow): boolean => {
+      const sis = r.sistolik ?? 0
+      const dia = r.diastolik ?? 0
+      switch (cause) {
+        case 'Hipertensi berat': return sis >= 160 || dia >= 100
+        case 'Tensi tinggi': return (sis >= 130 || dia >= 85) && !(sis >= 160 || dia >= 100)
+        case 'Tensi rendah': return sis < 90 || dia < 60
+        case 'Suhu tinggi': return (r.suhu ?? 0) > 37.5
+        case 'Suhu rendah': return (r.suhu ?? 99) < 35.5
+        case 'Alkohol terdeteksi': return (r.alkohol ?? 0) > 0
+        case 'Denyut tinggi': return (r.denyut ?? 0) > 100
+        case 'Denyut rendah': return (r.denyut ?? 999) < 60
+        case 'Tidur kurang (<6 jam)': return (r.tidur ?? 99) < 6
+        default: return false
+      }
+    }
+    const filtered = filterTenkoDemo(tenkoChecksDemo, filters).filter(matchCause)
+    const grouped = new Map<string, TenkoCauseDriverRow>()
+    for (const r of filtered) {
+      const existing = grouped.get(r.driver_name)
+      if (existing) {
+        existing.findings += 1
+        if (r.tanggal > existing.latest_tanggal) {
+          existing.latest_tanggal = r.tanggal
+          existing.last_sistolik = r.sistolik
+          existing.last_diastolik = r.diastolik
+          existing.last_suhu = r.suhu
+          existing.nopol = r.nopol
+          existing.area = r.area
+        }
+      } else {
+        grouped.set(r.driver_name, {
+          driver_id: '',
+          driver_name: r.driver_name,
+          avatar: r.avatar ?? null,
+          is_assistant: r.is_assistant,
+          nopol: r.nopol,
+          area: r.area,
+          findings: 1,
+          latest_tanggal: r.tanggal,
+          last_sistolik: r.sistolik,
+          last_diastolik: r.diastolik,
+          last_suhu: r.suhu,
+        })
+      }
+    }
+    setRows([...grouped.values()].sort((a, b) => b.findings - a.findings))
+    setLive(false)
+  }, [cause, filters])
+
+  React.useEffect(() => {
+    let cancelled = false
+    if (!cause) {
+      setRows([])
+      setLive(false)
+      setLoading(false)
+      return
+    }
+    if (!db()) {
+      setLoading(true)
+      applyDemo()
+      if (!cancelled) setLoading(false)
+      return
+    }
+    setLoading(true)
+    db()!
+      .rpc('fleetora_tenko_cause_drivers', { ...tenkoRpcParams(filters), p_cause: cause })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setLoading(false)
+        if (error) {
+          applyDemo()
+          return
+        }
+        setRows((data ?? []) as TenkoCauseDriverRow[])
+        setLive(true)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+
+  return { rows, live, loading }
 }
 
 export interface TenkoCheckFilters extends TenkoFilters {

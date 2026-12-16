@@ -1671,6 +1671,67 @@ GRANT EXECUTE ON FUNCTION public.fleetora_tenko_trend(date, date, text, text, te
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_pareto(date, date, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_status(date, date, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_causes(date, date, text, text, text) TO anon, authenticated;
+
+-- RPC: driver abnormal per penyebab (drill-down Cause Breakdown)
+CREATE OR REPLACE FUNCTION public.fleetora_tenko_cause_drivers(
+  p_start date DEFAULT NULL, p_end date DEFAULT NULL,
+  p_area text DEFAULT NULL, p_customer text DEFAULT NULL, p_personel text DEFAULT NULL,
+  p_cause text DEFAULT NULL
+)
+RETURNS TABLE(driver_id text, driver_name text, avatar text, is_assistant boolean, nopol text, area text,
+              findings int, latest_tanggal date, last_sistolik int, last_diastolik int, last_suhu numeric)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_start date; v_end date; v_max date; tmp date;
+BEGIN
+  IF p_start IS NOT NULL AND p_end IS NOT NULL THEN
+    v_start := LEAST(p_start, p_end); v_end := GREATEST(p_start, p_end);
+  ELSE
+    SELECT max(x.tanggal) INTO v_max FROM public.fleetora_tenko_parsed x;
+    v_start := coalesce(p_start, v_max - 29);
+    v_end := coalesce(p_end, v_max);
+    IF v_start > v_end THEN tmp := v_start; v_start := v_end; v_end := tmp; END IF;
+  END IF;
+  v_end := LEAST(v_end, v_start + 366);
+
+  RETURN QUERY
+  SELECT
+    coalesce(max(x.driver_id::text), '') AS driver_id,
+    x.driver_name,
+    max(x.avatar) AS avatar,
+    bool_or(x.is_assistant) AS is_assistant,
+    (array_agg(x.nopol ORDER BY x.tanggal DESC, x.created_at DESC NULLS LAST))[1] AS nopol,
+    (array_agg(x.area ORDER BY x.tanggal DESC, x.created_at DESC NULLS LAST))[1] AS area,
+    count(*)::int AS findings,
+    max(x.tanggal) AS latest_tanggal,
+    (array_agg(x.sistolik ORDER BY x.tanggal DESC, x.created_at DESC NULLS LAST))[1] AS last_sistolik,
+    (array_agg(x.diastolik ORDER BY x.tanggal DESC, x.created_at DESC NULLS LAST))[1] AS last_diastolik,
+    (array_agg(x.suhu ORDER BY x.tanggal DESC, x.created_at DESC NULLS LAST))[1] AS last_suhu
+  FROM public.fleetora_tenko_parsed x
+  WHERE x.tanggal BETWEEN v_start AND v_end
+    AND (p_area IS NULL OR x.area = p_area)
+    AND (p_customer IS NULL OR x.customer = p_customer)
+    AND (p_personel IS NULL OR (p_personel = 'assistant' AND x.is_assistant) OR (p_personel = 'driver' AND NOT x.is_assistant))
+    AND (
+      (p_cause = 'Hipertensi berat' AND coalesce(x.sistolik >= 160 OR x.diastolik >= 100, false))
+      OR (p_cause = 'Tensi tinggi' AND coalesce(x.sistolik >= 130 OR x.diastolik >= 85, false) AND NOT coalesce(x.sistolik >= 160 OR x.diastolik >= 100, false))
+      OR (p_cause = 'Tensi rendah' AND coalesce(x.sistolik < 90 OR x.diastolik < 60, false))
+      OR (p_cause = 'Suhu tinggi' AND coalesce(x.suhu > 37.5, false))
+      OR (p_cause = 'Suhu rendah' AND coalesce(x.suhu < 35.5, false))
+      OR (p_cause = 'Alkohol terdeteksi' AND x.f_alkohol)
+      OR (p_cause = 'Denyut tinggi' AND coalesce(x.denyut > 100, false))
+      OR (p_cause = 'Denyut rendah' AND coalesce(x.denyut < 60, false))
+      OR (p_cause = 'SpO2 rendah' AND x.f_spo2)
+      OR (p_cause = 'Fatigue' AND x.f_fatigue)
+      OR (p_cause = 'Mata' AND x.f_mata)
+      OR (p_cause = 'Tidur kurang (<6 jam)' AND x.f_tidur)
+    )
+  GROUP BY x.driver_name
+  ORDER BY findings DESC, x.driver_name ASC
+  LIMIT 50;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.fleetora_tenko_cause_drivers(date, date, text, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fleetora_tenko_checks(date, date, text, text, text, text, text, int, int) TO anon, authenticated;
 
 -- Kunci hak akses view: default Supabase memberi ALL privilege ke anon/authenticated

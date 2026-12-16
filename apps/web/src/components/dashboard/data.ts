@@ -511,6 +511,20 @@ export type TenkoTrendPoint = {
 
 export type TenkoCauseRow = { kategori: string; total: number }
 
+export type TenkoCauseDriverRow = {
+  driver_id: string
+  driver_name: string
+  avatar: string | null
+  is_assistant: boolean
+  nopol: string
+  area: string
+  findings: number
+  latest_tanggal: string
+  last_sistolik: number | null
+  last_diastolik: number | null
+  last_suhu: number | null
+}
+
 export type TenkoParetoRow = { kategori: string; total: number }
 export type TenkoStatusRow = { hasil: string; total: number }
 

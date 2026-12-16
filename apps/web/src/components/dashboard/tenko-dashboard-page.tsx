@@ -1,9 +1,9 @@
 import * as React from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
-  Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, Rectangle, XAxis, YAxis, type BarShapeProps,
+  Bar, CartesianGrid, Cell, ComposedChart, LabelList, Line, Pie, PieChart, Rectangle, ReferenceLine, XAxis, YAxis, type BarShapeProps,
 } from 'recharts'
-import { ClipboardCheck, FlaskConical, HeartPulse, OctagonAlert, Search, Thermometer } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ClipboardCheck, FlaskConical, HeartPulse, OctagonAlert, Search, Thermometer } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,10 +16,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { TenkoCheckRow } from './data'
 import {
   useTenkoCauses,
+  useTenkoCauseDrivers,
   useTenkoChecks,
   useTenkoKpi,
   useTenkoOptions,
-  useTenkoPareto,
   useTenkoStatus,
   useTenkoTrend,
   type TenkoCheckFilters,
@@ -97,8 +97,8 @@ const TREND_CONFIG: ChartConfig = {
 }
 
 const PARETO_CONFIG: ChartConfig = {
-  total: { label: 'Kasus', color: 'var(--accent)' },
-  kumulatif: { label: 'Kumulatif %', color: 'var(--text-muted)' },
+  total: { label: 'Temuan', color: 'var(--accent)' },
+  kumulatif: { label: 'Kumulatif %', color: 'var(--info)' },
 }
 
 const HASIL_COLORS: Record<string, string> = {
@@ -196,6 +196,7 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
   const [search, setSearch] = React.useState('')
   const [paretoHover, setParetoHover] = React.useState<number | null>(null)
   const [trendHover, setTrendHover] = React.useState<number | null>(null)
+  const [selectedCause, setSelectedCause] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     const t = window.setTimeout(() => setSearch(queryInput.trim()), 300)
@@ -217,8 +218,8 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
 
   const { kpi, loading: kpiLoading } = useTenkoKpi(baseFilters)
   const { points: trendPoints, loading: trendLoading } = useTenkoTrend(baseFilters)
-  const { rows: paretoRows, loading: paretoLoading } = useTenkoPareto(baseFilters)
   const { rows: causeRows, loading: causesLoading } = useTenkoCauses(baseFilters)
+  const { rows: driverRows, loading: driversLoading } = useTenkoCauseDrivers(baseFilters, selectedCause)
   const { rows: statusRows, loading: statusLoading } = useTenkoStatus(baseFilters)
   const { rows: checkRows, total: checkTotal, loading: checksLoading, loadMore } = useTenkoChecks(checkFilters)
   const options = useTenkoOptions()
@@ -230,6 +231,7 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
     setCustomer('semua')
     setPersonel('semua')
     setActiveFlag(null)
+    setSelectedCause(null)
     setQueryInput('')
     setSearch('')
     setMode('daily')
@@ -262,16 +264,38 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
     setActiveFlag((prev) => (prev === flag ? null : flag))
   }
 
+  // Pareto per penyebab (meniru referensi operasional): bar terurut + kumulatif + tabel share/running
   const paretoData = React.useMemo(() => {
-    const totalAbn = paretoRows.reduce((s, r) => s + r.total, 0)
+    const totalAbn = causeRows.reduce((s, r) => s + r.total, 0)
     let cum = 0
-    return paretoRows.map((r) => {
+    return causeRows.map((r, i) => {
+      const cumBefore = cum
       cum += r.total
-      return { ...r, kumulatif: totalAbn > 0 ? Math.round((cum / totalAbn) * 1000) / 10 : 0 }
+      const share = totalAbn > 0 ? Math.round((r.total / totalAbn) * 1000) / 10 : 0
+      const running = totalAbn > 0 ? Math.round((cum / totalAbn) * 1000) / 10 : 0
+      return { ...r, idx: i + 1, share, running, kumulatif: running, vitalFew: cumBefore < 80 }
     })
-  }, [paretoRows])
+  }, [causeRows])
+  const paretoTotal = paretoData.reduce((s, r) => s + r.total, 0)
+  const vitalFewCount = paretoData.filter((r) => r.vitalFew).length
+  const vitalFewPct = paretoData.find((r) => r.vitalFew === false) ? paretoData[paretoData.findIndex((r) => !r.vitalFew) - 1]?.running ?? 100 : paretoData[paretoData.length - 1]?.running ?? 0
 
-  const causesMax = Math.max(1, ...causeRows.map((r) => r.total))
+  const selectedCauseTotal = causeRows.find((r) => r.kategori === selectedCause)?.total ?? 0
+  const driverParetoData = React.useMemo(() => {
+    let cum = 0
+    const totalFindings = driverRows.reduce((s, r) => s + r.findings, 0)
+    return driverRows.slice(0, 10).map((r, i) => {
+      cum += r.findings
+      const cumBefore = cum - r.findings
+      return {
+        ...r,
+        idx: i + 1,
+        kumulatif: totalFindings > 0 ? Math.round((cum / totalFindings) * 1000) / 10 : 0,
+        vitalFew: cumBefore < 80,
+      }
+    })
+  }, [driverRows])
+
   const statusTotal = statusRows.reduce((s, r) => s + r.total, 0)
   const okCount = statusRows.find((r) => r.hasil === 'OK')?.total ?? 0
   const okPct = statusTotal > 0 ? Math.round((okCount / statusTotal) * 1000) / 10 : 0
@@ -285,35 +309,28 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
   const tickStyle = { fill: 'var(--text-soft)', fontSize: 11 } as const
 
   // Fade-in stagger per batang + redup saat hover (pola Eco Driving / Planning)
-  const renderParetoShape = (props: BarShapeProps) => (
-    <motion.g
-      key={`pareto-${props.index}`}
-      initial={prefersReducedMotion ? false : { opacity: 0 }}
-      animate={{ opacity: paretoHover === null || paretoHover === props.index ? 1 : 0.35 }}
-      transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(props.index, 24) * 0.015 }}
-    >
-      <Rectangle
-        x={props.x} y={props.y} width={props.width} height={props.height}
-        radius={props.radius} fill={props.fill} isAnimationActive={false}
-        onClick={props.onClick} onMouseEnter={props.onMouseEnter} onMouseLeave={props.onMouseLeave}
-      />
-    </motion.g>
-  )
-
-  const renderTrendShape = (props: BarShapeProps) => (
-    <motion.g
-      key={`trend-${props.index}`}
-      initial={prefersReducedMotion ? false : { opacity: 0 }}
-      animate={{ opacity: trendHover === null || trendHover === props.index ? 1 : 0.35 }}
-      transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(props.index, 24) * 0.015 }}
-    >
-      <Rectangle
-        x={props.x} y={props.y} width={props.width} height={props.height}
-        radius={props.radius} fill={props.fill} isAnimationActive={false}
-        onClick={props.onClick} onMouseEnter={props.onMouseEnter} onMouseLeave={props.onMouseLeave}
-      />
-    </motion.g>
-  )
+  const makeFadeShape = (hover: number | null, keyPrefix: string, paleFrom80?: { vitalFew: boolean }[]) => (props: BarShapeProps) => {
+    const isPale = paleFrom80 ? !paleFrom80[props.index]?.vitalFew : false
+    return (
+      <motion.g
+        key={`${keyPrefix}-${props.index}`}
+        initial={prefersReducedMotion ? false : { opacity: 0 }}
+        animate={{ opacity: hover === null || hover === props.index ? 1 : 0.35 }}
+        transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, delay: prefersReducedMotion ? 0 : Math.min(props.index, 24) * 0.015 }}
+      >
+        <Rectangle
+          x={props.x} y={props.y} width={props.width} height={props.height}
+          radius={props.radius}
+          fill={isPale ? 'color-mix(in srgb, var(--accent) 35%, transparent)' : props.fill}
+          isAnimationActive={false}
+          onClick={props.onClick} onMouseEnter={props.onMouseEnter} onMouseLeave={props.onMouseLeave}
+        />
+      </motion.g>
+    )
+  }
+  const renderParetoShape = makeFadeShape(paretoHover, 'pareto', paretoData)
+  const renderDriverShape = makeFadeShape(paretoHover, 'driver', driverParetoData)
+  const renderTrendShape = makeFadeShape(trendHover, 'trend')
 
   const scoreCards = [
     {
@@ -357,6 +374,216 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
       color: 'var(--danger)',
     },
   ]
+
+  const paretoGrid = (
+    <div className="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
+      <Card className="fleetora-eco-card overflow-hidden">
+        <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
+          <div className="min-w-0">
+            <CardTitle className="text-[15px]">Abnormality Pareto</CardTitle>
+            <CardDescription className="mt-1.5">
+              {causesLoading ? 'Memuat penyebab…' : paretoTotal > 0
+                ? `${vitalFewCount} penyebab menutup ${vitalFewPct.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% temuan · ${paretoTotal.toLocaleString('id-ID')} temuan dari ${paretoData.length} penyebab · klik penyebab untuk melihat driver`
+                : 'Tidak ada temuan abnormal pada periode ini.'}
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-4 text-[10px] font-semibold tracking-wide text-[var(--text-soft)] uppercase" aria-hidden="true">
+            <span className="flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: 'var(--accent)' }} /> Vital few</span>
+            <span className="flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: 'color-mix(in srgb, var(--accent) 35%, transparent)' }} /> Others</span>
+          </div>
+        </CardHeader>
+        <CardContent className="px-5 pb-5">
+          {causesLoading ? (
+            <div className="fleetora-skeleton fleetora-eco-chart-skeleton" style={{ height: 260 }} aria-hidden="true" />
+          ) : paretoData.length === 0 ? (
+            <div className="fleetora-violations-empty" style={{ minHeight: 260 }}>
+              <b>Tidak ada abnormalitas tercatat.</b>
+              <small>Pada periode dan filter ini semua pemeriksaan bersih.</small>
+            </div>
+          ) : (
+            <ChartContainer config={PARETO_CONFIG} className="h-[260px] w-full">
+              <ComposedChart data={paretoData} margin={{ top: 18, right: 12, bottom: 0, left: 0 }} onMouseLeave={() => setParetoHover(null)}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="idx" tickLine={false} axisLine={false} tick={tickStyle} />
+                <YAxis yAxisId="left" width={44} tickLine={false} axisLine={false} tick={tickStyle} allowDecimals={false} />
+                <YAxis yAxisId="right" orientation="right" width={44} tickLine={false} axisLine={false} tick={tickStyle} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
+                <ReferenceLine yAxisId="right" y={80} stroke="var(--success)" strokeDasharray="4 4" label={{ value: '80%', position: 'insideTopRight', fill: 'var(--text-soft)', fontSize: 10 }} />
+                <ChartTooltip content={<ChartTooltipContent formatter={(value, name) => (name === 'Kumulatif %' ? `${Number(value ?? 0)}%` : `${Number(value ?? 0).toLocaleString('id-ID')} temuan`)} />} />
+                <Bar
+                  yAxisId="left"
+                  dataKey="total"
+                  name="Temuan"
+                  fill="var(--accent)"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={48}
+                  isAnimationActive={false}
+                  shape={renderParetoShape}
+                  onMouseEnter={(_, index) => setParetoHover(index)}
+                  onClick={(_, index) => {
+                    const row = paretoData[index]
+                    if (row) setSelectedCause(row.kategori)
+                  }}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <LabelList dataKey="total" position="top" fill="var(--text-muted)" fontSize={11} formatter={(value) => Number(value ?? 0).toLocaleString('id-ID')} />
+                </Bar>
+                <Line yAxisId="right" type="monotone" dataKey="kumulatif" name="Kumulatif %" stroke="var(--info)" strokeWidth={2.2} dot={false} isAnimationActive={false} />
+              </ComposedChart>
+            </ChartContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="fleetora-eco-card overflow-hidden">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-[15px]">Cause Breakdown</CardTitle>
+          <CardDescription className="mt-1.5">Klik penyebab untuk melihat driver abnormalnya.</CardDescription>
+        </CardHeader>
+        <CardContent className="px-5 pb-5">
+          {causesLoading ? (
+            <div className="grid gap-2" aria-hidden="true">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="fleetora-skeleton fleetora-skeleton-line" style={{ width: `${88 - i * 10}%` }} />
+              ))}
+            </div>
+          ) : causeRows.length === 0 ? (
+            <div className="fleetora-violations-empty" style={{ minHeight: 180 }}>
+              <b>Tidak ada penyebab abnormal.</b>
+              <small>Semua pemeriksaan pada periode ini bersih.</small>
+            </div>
+          ) : (
+            <div>
+              <div className="fleetora-violations-head" style={{ gridTemplateColumns: '26px minmax(0,1fr) 52px 56px 64px 16px' }} aria-hidden="true">
+                <span>#</span>
+                <span>Cause Breakdown</span>
+                <span>Findings</span>
+                <span>Share</span>
+                <span>Running</span>
+                <span />
+              </div>
+              <div className="grid">
+                {paretoData.map((row, i) => (
+                  <motion.button
+                    key={row.kategori}
+                    type="button"
+                    className="grid w-full items-center gap-2 border-b border-[var(--border)] px-1 py-2.5 text-left last:border-b-0 hover:bg-[var(--surface-raised)]"
+                    style={{ gridTemplateColumns: '26px minmax(0,1fr) 52px 56px 64px 16px', fontSize: 11 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                    animate={{ opacity: paretoHover === null || paretoHover === i ? 1 : 0.45 }}
+                    transition={{ duration: prefersReducedMotion ? 0.01 : 0.22, delay: prefersReducedMotion ? 0 : i * 0.04 }}
+                    onMouseEnter={() => setParetoHover(i)}
+                    onMouseLeave={() => setParetoHover(null)}
+                    onClick={() => setSelectedCause(row.kategori)}
+                    aria-label={`Lihat driver abnormal untuk penyebab ${row.kategori}`}
+                  >
+                    <span className="text-[var(--text-soft)] tabular-nums">{row.idx}</span>
+                    <span className="flex min-w-0 items-center gap-2 font-semibold text-[var(--text-primary)]">
+                      <i
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ background: row.vitalFew ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 35%, transparent)' }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{row.kategori}</span>
+                    </span>
+                    <b className="text-right tabular-nums">{row.total.toLocaleString('id-ID')}</b>
+                    <span className="text-right tabular-nums text-[var(--text-muted)]">{row.share.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</span>
+                    <span className="text-right tabular-nums text-[var(--text-muted)]">{row.running.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</span>
+                    <ChevronRight size={14} className="text-[var(--text-soft)]" aria-hidden="true" />
+                  </motion.button>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+
+  const drillDown = (
+    <Card className="fleetora-eco-card overflow-hidden">
+      <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
+        <div className="flex min-w-0 items-start gap-3">
+          <Button type="button" variant="secondary" size="icon" className="shrink-0" onClick={() => setSelectedCause(null)} aria-label="Kembali ke pareto">
+            <ArrowLeft size={15} aria-hidden="true" />
+          </Button>
+          <div className="min-w-0">
+            <CardTitle className="text-[15px] uppercase">{selectedCause}</CardTitle>
+            <CardDescription className="mt-1.5">
+              {rangeLabel} · {driversLoading ? '…' : `${driverRows.length.toLocaleString('id-ID')} driver`} · {selectedCauseTotal.toLocaleString('id-ID')} temuan
+            </CardDescription>
+          </div>
+        </div>
+        <Badge variant="neutral">{rangeLabel}</Badge>
+      </CardHeader>
+      <CardContent className="px-5 pb-5">
+        {driversLoading ? (
+          <div className="fleetora-skeleton fleetora-eco-chart-skeleton" style={{ height: 200 }} aria-hidden="true" />
+        ) : driverRows.length === 0 ? (
+          <div className="fleetora-violations-empty" style={{ minHeight: 200 }}>
+            <b>Tidak ada driver abnormal untuk penyebab ini.</b>
+            <small>Coba penyebab atau periode lain.</small>
+          </div>
+        ) : (
+          <>
+            <ChartContainer config={PARETO_CONFIG} className="mb-4 h-[200px] w-full">
+              <ComposedChart data={driverParetoData} margin={{ top: 18, right: 12, bottom: 0, left: 0 }} onMouseLeave={() => setParetoHover(null)}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="idx" tickLine={false} axisLine={false} tick={tickStyle} />
+                <YAxis yAxisId="left" width={44} tickLine={false} axisLine={false} tick={tickStyle} allowDecimals={false} />
+                <YAxis yAxisId="right" orientation="right" width={44} tickLine={false} axisLine={false} tick={tickStyle} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
+                <ReferenceLine yAxisId="right" y={80} stroke="var(--success)" strokeDasharray="4 4" label={{ value: '80%', position: 'insideTopRight', fill: 'var(--text-soft)', fontSize: 10 }} />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Bar
+                  yAxisId="left"
+                  dataKey="findings"
+                  name="Temuan"
+                  fill="var(--accent)"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={48}
+                  isAnimationActive={false}
+                  shape={renderDriverShape}
+                  onMouseEnter={(_, index) => setParetoHover(index)}
+                >
+                  <LabelList dataKey="findings" position="top" fill="var(--text-muted)" fontSize={11} formatter={(value) => Number(value ?? 0).toLocaleString('id-ID')} />
+                </Bar>
+                <Line yAxisId="right" type="monotone" dataKey="kumulatif" name="Kumulatif %" stroke="var(--info)" strokeWidth={2.2} dot={false} isAnimationActive={false} />
+              </ComposedChart>
+            </ChartContainer>
+            <div className="grid">
+              {driverRows.map((row, i) => (
+                <motion.button
+                  key={`${row.driver_name}-${i}`}
+                  type="button"
+                  className="grid w-full items-center gap-3 border-b border-[var(--border)] px-1 py-3 text-left last:border-b-0 hover:bg-[var(--surface-raised)]"
+                  style={{ gridTemplateColumns: '22px 40px minmax(0,1fr) auto 16px' }}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: prefersReducedMotion ? 0.01 : 0.22, delay: prefersReducedMotion ? 0 : Math.min(i, 12) * 0.04 }}
+                  onClick={() => onNotify?.(row.driver_name, `${selectedCause} · ${row.findings} temuan · terakhir ${formatDayShort(row.latest_tanggal)}`, 'warning')}
+                  aria-label={`${row.driver_name}, ${row.findings} temuan ${selectedCause}`}
+                >
+                  <span className="text-[11px] tabular-nums text-[var(--text-soft)]">{i + 1}</span>
+                  <DriverAvatar url={row.avatar} name={row.driver_name || '—'} size={38} />
+                  <span className="min-w-0">
+                    <b className="block truncate text-[12px] text-[var(--text-primary)]">{row.driver_name || '—'}</b>
+                    <small className="block truncate text-[10px] text-[var(--text-muted)]">
+                      {[row.is_assistant ? 'Assistant' : 'Driver', row.nopol, row.area].filter(Boolean).join(' · ')}
+                      {row.last_sistolik !== null ? ` · terakhir ${row.last_sistolik}/${row.last_diastolik ?? '—'}` : ''}
+                    </small>
+                  </span>
+                  <span className="text-right">
+                    <b className="block text-[16px] tabular-nums text-[var(--text-primary)]">{row.findings.toLocaleString('id-ID')}</b>
+                    <small className="block text-[9px] tracking-wide text-[var(--text-soft)] uppercase">Findings</small>
+                  </span>
+                  <ChevronRight size={15} className="text-[var(--text-soft)]" aria-hidden="true" />
+                </motion.button>
+              ))}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
 
   return (
     <div className="fleetora-eco-page">
@@ -495,92 +722,29 @@ export function TenkoDashboardPage({ onNotify }: { onNotify?: (title: string, de
       </Reveal>
 
       <Reveal index={2}>
-        <div className="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
-          <Card className="fleetora-eco-card overflow-hidden">
-            <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-2">
-              <div className="min-w-0">
-                <CardTitle className="text-[15px]">Pareto Abnormalitas</CardTitle>
-                <CardDescription className="mt-1.5">
-                  Semua jenis temuan kesehatan, terurut terbanyak — garisnya kumulatif terhadap total temuan.
-                </CardDescription>
-              </div>
-              <Badge variant="neutral">{rangeLabel}</Badge>
-            </CardHeader>
-            <CardContent className="px-5 pb-5">
-              {paretoLoading ? (
-                <div className="fleetora-skeleton fleetora-eco-chart-skeleton" style={{ height: 240 }} aria-hidden="true" />
-              ) : paretoData.length === 0 ? (
-                <div className="fleetora-violations-empty" style={{ minHeight: 240 }}>
-                  <b>Tidak ada abnormalitas tercatat.</b>
-                  <small>Pada periode dan filter ini semua pemeriksaan bersih.</small>
-                </div>
-              ) : (
-                <ChartContainer config={PARETO_CONFIG} className="h-[240px] w-full">
-                  <ComposedChart data={paretoData} layout="vertical" margin={{ top: 4, right: 56, bottom: 0, left: 0 }} onMouseLeave={() => setParetoHover(null)}>
-                    <CartesianGrid horizontal={false} />
-                    <XAxis type="number" tickLine={false} axisLine={false} tick={tickStyle} allowDecimals={false} />
-                    <YAxis yAxisId="left" type="category" dataKey="kategori" width={150} tickLine={false} axisLine={false} tick={{ ...tickStyle, fontSize: 11 }} />
-                    <YAxis yAxisId="right" orientation="right" width={44} tickLine={false} axisLine={false} tick={tickStyle} domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} />
-                    <ChartTooltip content={<ChartTooltipContent formatter={(value, name) => (name === 'Kumulatif %' ? `${Number(value ?? 0)}%` : `${Number(value ?? 0).toLocaleString('id-ID')} kasus`)} />} />
-                    <Bar
-                      yAxisId="left"
-                      dataKey="total"
-                      name="Kasus"
-                      fill="var(--accent)"
-                      radius={[0, 6, 6, 0]}
-                      maxBarSize={26}
-                      isAnimationActive={false}
-                      shape={renderParetoShape}
-                      onMouseEnter={(_, index) => setParetoHover(index)}
-                    />
-                    <Line yAxisId="right" type="monotone" dataKey="kumulatif" name="Kumulatif %" stroke="var(--text-muted)" strokeWidth={2} dot={false} isAnimationActive={false} />
-                  </ComposedChart>
-                </ChartContainer>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="fleetora-eco-card overflow-hidden">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-[15px]">Cause Breakdown</CardTitle>
-              <CardDescription className="mt-1.5">Rincian penyebab di balik temuan.</CardDescription>
-            </CardHeader>
-            <CardContent className="px-5 pb-5">
-              {causesLoading ? (
-                <div className="grid gap-2" aria-hidden="true">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="fleetora-skeleton fleetora-skeleton-line" style={{ width: `${88 - i * 10}%` }} />
-                  ))}
-                </div>
-              ) : causeRows.length === 0 ? (
-                <div className="fleetora-violations-empty" style={{ minHeight: 180 }}>
-                  <b>Tidak ada penyebab abnormal.</b>
-                  <small>Semua pemeriksaan pada periode ini bersih.</small>
-                </div>
-              ) : (
-                <div className="grid gap-3">
-                  {causeRows.map((row, i) => (
-                    <div key={row.kategori}>
-                      <div className="flex items-baseline justify-between gap-3 text-[11px]">
-                        <span className="text-[var(--text-muted)]">{row.kategori}</span>
-                        <b className="tabular-nums text-[var(--text-primary)]">{row.total.toLocaleString('id-ID')}</b>
-                      </div>
-                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--surface-raised)]">
-                        <motion.div
-                          className="h-full rounded-full"
-                          style={{ background: 'var(--accent)' }}
-                          initial={prefersReducedMotion ? false : { width: 0 }}
-                          animate={{ width: `${Math.max(2, (row.total / causesMax) * 100)}%` }}
-                          transition={{ duration: prefersReducedMotion ? 0.01 : 0.5, delay: prefersReducedMotion ? 0 : i * 0.06, ease: [0.22, 1, 0.36, 1] }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          {selectedCause ? (
+            <motion.div
+              key={`drill-${selectedCause}`}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {drillDown}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="pareto-causes"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {paretoGrid}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </Reveal>
 
       <Reveal index={3}>
