@@ -1,18 +1,39 @@
 # Fleetora Mobile (Flutter, Android dulu)
 
 Aplikasi monitoring armada KMDI untuk Android — **read-only**: memantau
-ringkasan operasional, liveview/trip, eco driving, hasil tenko, dan profil.
-Tidak ada form input data di aplikasi ini (satu-satunya field teks adalah login).
+ringkasan operasional, liveview, riwayat ritase, eco driving, hasil tenko, dan
+profil. Tidak ada form input data di aplikasi ini (satu-satunya field teks
+adalah login).
 
 Backend-nya Supabase yang sama dengan web (`apps/web`): Auth + PostgREST/RPC
-`fleetora_*` + Storage, dilindungi RLS. Repository Flutter
-(`lib/features/dashboard/dashboard_repository.dart`) mencerminkan hook web
-(`apps/web/src/components/dashboard/hooks.ts`): mode demo selalu memakai data
-contoh lokal dan tidak memanggil Supabase.
+`fleetora_*` + view, dilindungi RLS. Semua akses data lewat satu repository
+(`lib/data/repository.dart`) yang mencerminkan hook web
+(`apps/web/src/components/dashboard/hooks.ts`); mode demo selalu memakai data
+contoh lokal (`lib/data/demo.dart`) tanpa memanggil Supabase.
+
+Desain mengikuti referensi `Example/mobile/*/code.html` (tidak ter-commit):
+ground `#F6F5F2`, oranye `#FF6B00`, aksen tinta `#191A18` untuk teks di atas
+oranye, kartu putih tanpa border dengan shadow lembut, font **Outfit** yang
+di-bundle di `assets/fonts/`.
+
+## Layar
+
+| Layar | Isi |
+|---|---|
+| Login | Kartu kaca di atas gradien lembut **tanpa gambar**, field pill, error banner, tombol Mode demo |
+| Beranda | Judul 2 baris + avatar + bell notifikasi, search pill, chip status, kartu trip unggulan oranye (checkpoint + rute), 4 stat tile (Total Armada, Trip Aktif, Leadtime Ontime, Eco hari ini), daftar ritase lain |
+| Liveview | Peta rute penuh (CustomPainter, ilustratif sampai telemetri GPS tersedia), pin truk berdenyut, sheet kaca driver + ETA/ritase |
+| Tenko Hasil | Total checkup + %OK, 4 tile temuan, donut distribusi OK/FWR/NG, Pareto penyebab (kesehatan saja), daftar driver perlu perhatian + sheet detail tanda vital |
+| Riwayat Ritase | Daftar ritase dengan search + chip status, kartu unggulan oranye, kartu putih dengan checkpoint dots |
+| Detail Trip | Timeline 5 checkpoint (plan DCCP, outpool, in PDC, out PDC, unloading) dengan deviasi, status Tenko per nopol, info driver + tombol hubungi |
+| Eco Driving | Periode 7/30 hari, donut + legend kategori, 4 tile skor, daftar pelanggaran + sheet detail |
+| Profil | Kartu identitas, informasi akun, menu Data Diri / Sesi & Keamanan / Tentang Aplikasi, tombol Keluar |
+
+Navigasi: tab bar kaca mengambang 5 ikon tanpa label (Beranda, Liveview,
+Tenko, Trip, Profil) — tab aktif berupa lingkaran oranye dengan ikon tinta
+gelap. Detail trip dan Eco Driving dibuka di atas shell (tanpa tab bar).
 
 ## Menjalankan lokal
-
-Sangat disarankan memakai konfigurasi dari env web agar konsisten:
 
 ```bash
 # dari folder apps/mobile — nilai diambil dari apps/web/.env.local (jangan di-commit)
@@ -22,38 +43,42 @@ flutter run \
   --dart-define=SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
 ```
 
-Tanpa dart-define aplikasi tetap jalan dalam mode demo (data contoh).
+Tanpa dart-define aplikasi tetap jalan dalam mode demo (data contoh lokal).
 
-Build APK debug:
+## Build APK
 
 ```bash
-flutter build apk --debug \
-  --dart-define=SUPABASE_URL=... \
-  --dart-define=SUPABASE_ANON_KEY=...
+set -a; source ../web/.env.local; set +a
+ARGS="--dart-define=SUPABASE_URL=$VITE_SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY"
+
+flutter build apk --release $ARGS                 # universal (~54 MB)
+flutter build apk --release --split-per-abi $ARGS # arm64 (~21 MB), armeabi-v7a, x86_64
 ```
+
+Hasil di `build/app/outputs/flutter-apk/` (`app-release.apk`,
+`app-arm64-v8a-release.apk`, dst.). Release saat ini ditandatangani debug key
+dari template — ganti dengan keystore produksi sebelum distribusi Play Store.
+Izin `INTERNET` ditambahkan manual di `android/app/src/main/AndroidManifest.xml`
+karena template Flutter hanya menaruhnya di manifest debug.
 
 ## Struktur
 
-- `lib/core/theme.dart` — token desain (ground `#F6F5F2`, oranye `#FF6B00`,
-  tinta `#191A18`, radius & spacing dari ekspor Figma di `MD/02-design/`)
-- `lib/core/supabase_client.dart` — init Supabase + mode demo
-- `lib/core/router.dart` — go_router: gerbang login + shell 5 tab
-- `lib/features/auth/` — login modern minimalis tanpa gambar (gradien lembut +
-  kartu kaca), animasi easeInOutCubic berurutan per elemen
-- `lib/features/home/` — Beranda: ringkasan RPC, kartu trip unggulan oranye,
-  daftar armada aktif
-- `lib/features/trip/` — daftar ritase + detail timeline checkpoint
-- `lib/features/placeholder/` — Liveview (menunggu trial GPS), Tenko Hasil
-  (ringkasan RPC), Profil (sesi + keluar)
-- `lib/features/shell/` — tab bar kaca mengambang (Beranda, Liveview, Trip,
-  Tenko, Profil)
+- `lib/core/theme.dart` — token warna, radius, shadow, skala tipografi Outfit, ThemeData
+- `lib/core/motion.dart` — sistem gerak: masuk 260ms `cubic-bezier(0.2,0,0,1)`,
+  stagger 60ms, perubahan state 140ms, chart 900ms; `Stagger`, `Pressable`, `Gap`
+- `lib/core/supabase_client.dart`, `lib/core/auth.dart` — init Supabase, mode demo, stream sesi
+- `lib/core/router.dart` — go_router: gerbang login + shell 5 tab + `/eco` + `/trip/:id`
+- `lib/data/` — `models.dart`, `demo.dart`, `repository.dart`, `providers.dart`
+- `lib/ui/` — kartu, pill/chip, search pill, donut + progress bar, checkpoint dots,
+  avatar, bottom sheet kaca, tab bar, page frame
+- `lib/features/` — `auth`, `home`, `liveview`, `tenko`, `trip`, `eco`, `profile`, `shell`
+- `test/widget_test.dart` — tema, konsistensi data demo, komponen, render semua layar di 390×844
 
 ## Catatan
 
-- Dependensi UI: Material 3 bertema token di atas + `lucide_icons_flutter`
-  (ikon sama dengan web). Evaluasi migrasi ke **Forui** (port shadcn/ui)
-  adalah langkah berikutnya setelah fondasi ini stabil — repository layer
-  disiapkan agar pergantian UI kit tidak menyentuh layar.
-- Liveview posisi real menunggu ingestion GPS trial (belum ada tabel telemetri).
-- Animasi standar app: fade+slide 240ms easeInOutCubic, stagger 70–80ms,
-  semua nonaktif untuk `prefers-reduced-motion` (disableAnimations).
+- Semua animasi menghormati `MediaQuery.disableAnimations` (reduced motion).
+- Liveview real-time menunggu ingestion GPS trial (belum ada tabel telemetri);
+  peta saat ini ilustratif dan diberi catatan di sheet.
+- Login dengan kredensial benar belum teruji oleh agen (password user tidak diketahui).
+- Evaluasi migrasi ke Forui / `fl_chart` / `flutter_map` tetap terbuka; repository
+  layer memisahkan data dari UI.

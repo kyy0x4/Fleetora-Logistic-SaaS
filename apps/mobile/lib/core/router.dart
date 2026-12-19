@@ -1,23 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../features/auth/login_screen.dart';
+import '../features/eco/eco_screen.dart';
 import '../features/home/home_screen.dart';
-import '../features/placeholder/placeholder_screens.dart';
+import '../features/liveview/liveview_screen.dart';
+import '../features/profile/profile_screen.dart';
 import '../features/shell/app_shell.dart';
-import '../features/trip/trip_screen.dart';
+import '../features/tenko/tenko_screen.dart';
+import '../features/trip/trip_detail_screen.dart';
+import '../features/trip/trip_list_screen.dart';
 import 'supabase_client.dart';
 
-/// Stream sesi auth (null bila Supabase belum dikonfigurasi).
-final authStateProvider = StreamProvider<Session?>((ref) {
-  final client = supabaseClient;
-  if (client == null) return Stream.value(null);
-  return client.auth.onAuthStateChange.map((state) => state.session);
-});
-
 bool get _isDemo => demoModeNotifier.value;
+
+final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
@@ -35,6 +33,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   });
 
   return GoRouter(
+    navigatorKey: _rootKey,
     initialLocation: '/',
     refreshListenable: refresh,
     redirect: (context, state) {
@@ -47,6 +46,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(path: '/eco', builder: (context, state) => const EcoScreen()),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => AppShell(navigationShell: navigationShell),
         branches: [
@@ -62,12 +62,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
+              GoRoute(path: '/tenko', builder: (context, state) => const TenkoScreen()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
               GoRoute(
                 path: '/trip',
                 builder: (context, state) => const TripListScreen(),
                 routes: [
                   GoRoute(
                     path: ':id',
+                    parentNavigatorKey: _rootKey,
                     builder: (context, state) => TripDetailScreen(tripId: state.pathParameters['id'] ?? ''),
                   ),
                 ],
@@ -76,12 +82,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/tenko', builder: (context, state) => const TenkoHasilScreen()),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: '/profil', builder: (context, state) => const ProfilScreen()),
+              GoRoute(path: '/profil', builder: (context, state) => const ProfileScreen()),
             ],
           ),
         ],

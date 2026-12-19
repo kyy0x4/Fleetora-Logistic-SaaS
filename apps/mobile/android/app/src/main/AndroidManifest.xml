@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Wajib untuk login & data live ke Supabase (HttpClient, avatar jaringan). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Fleetora"
         android:name="${applicationName}"
