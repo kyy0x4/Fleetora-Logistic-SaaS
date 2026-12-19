@@ -15,6 +15,10 @@ Future<T?> showGlassSheet<T>(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: C.ink.withValues(alpha: 0.32),
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Duration(milliseconds: 320),
+      reverseDuration: Duration(milliseconds: 200),
+    ),
     builder: (ctx) {
       final mq = MediaQuery.of(ctx);
       return Padding(
@@ -50,9 +54,7 @@ Future<T?> showGlassSheet<T>(
                     Text(title, style: AppText.titleLg),
                     const SizedBox(height: S.md),
                   ],
-                  Flexible(
-                    child: SingleChildScrollView(child: builder(ctx)),
-                  ),
+                  Flexible(child: SingleChildScrollView(child: builder(ctx))),
                 ],
               ),
             ),
@@ -83,18 +85,26 @@ class FactRow extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(vertical: last ? 0 : S.md),
       decoration: BoxDecoration(
-        border: last ? null : const Border(bottom: BorderSide(color: C.outline)),
+        border: last
+            ? null
+            : const Border(bottom: BorderSide(color: C.outline)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: Text(label, style: AppText.bodyMd.copyWith(color: C.inkMuted))),
+          Expanded(
+            child: Text(
+              label,
+              style: AppText.bodyMd.copyWith(color: C.inkMuted),
+            ),
+          ),
           const SizedBox(width: S.md),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: AppText.num(AppText.labelMd).copyWith(color: valueColor ?? C.ink),
+              style: AppText.num(AppText.labelMd)
+                  .copyWith(color: valueColor ?? C.ink),
             ),
           ),
         ],

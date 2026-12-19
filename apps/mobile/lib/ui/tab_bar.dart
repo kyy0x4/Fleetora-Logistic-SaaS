@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/motion.dart';
@@ -14,6 +15,9 @@ class TabDestination {
 
 /// Tab bar kaca mengambang — 5 tab ikon tanpa label, tab aktif berupa
 /// lingkaran oranye dengan ikon tinta gelap (sesuai referensi).
+///
+/// Selalu berada di atas navigation bar sistem (edge-to-edge Android):
+/// padding bawah ditambah `MediaQuery.viewPadding.bottom`.
 class GlassTabBar extends StatelessWidget {
   const GlassTabBar({super.key, required this.index, required this.onTap});
 
@@ -30,10 +34,11 @@ class GlassTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     return Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(S.page, 0, S.page, S.lg),
+        padding: EdgeInsets.fromLTRB(S.page, 0, S.page, S.lg + bottomInset),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 350),
           child: ClipRRect(
@@ -43,7 +48,7 @@ class GlassTabBar extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(S.sm),
                 decoration: BoxDecoration(
-                  color: C.surface.withValues(alpha: 0.8),
+                  color: C.surface.withValues(alpha: 0.82),
                   borderRadius: BorderRadius.circular(R.pill),
                   border: Border.all(color: C.surface),
                   boxShadow: Shadows.tabBar,
@@ -55,7 +60,10 @@ class GlassTabBar extends StatelessWidget {
                       _TabButton(
                         destination: destinations[i],
                         selected: index == i,
-                        onTap: () => onTap(i),
+                        onTap: () {
+                          if (index != i) HapticFeedback.selectionClick();
+                          onTap(i);
+                        },
                       ),
                   ],
                 ),
@@ -69,7 +77,11 @@ class GlassTabBar extends StatelessWidget {
 }
 
 class _TabButton extends StatelessWidget {
-  const _TabButton({required this.destination, required this.selected, required this.onTap});
+  const _TabButton({
+    required this.destination,
+    required this.selected,
+    required this.onTap,
+  });
 
   final TabDestination destination;
   final bool selected;
@@ -84,10 +96,10 @@ class _TabButton extends StatelessWidget {
       label: destination.label,
       child: Pressable(
         onTap: onTap,
-        scale: 0.92,
+        scale: 0.9,
         child: AnimatedContainer(
-          duration: reduced ? Duration.zero : Motion.state,
-          curve: Curves.easeOut,
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 220),
+          curve: Curves.easeOutBack,
           width: 48,
           height: 48,
           decoration: BoxDecoration(
@@ -95,10 +107,17 @@ class _TabButton extends StatelessWidget {
             color: selected ? C.orange : Colors.transparent,
             boxShadow: selected ? Shadows.subtle : null,
           ),
-          child: Icon(
-            destination.icon,
-            size: 22,
-            color: selected ? C.ink : C.inkMuted,
+          child: AnimatedScale(
+            scale: selected ? 1.0 : 0.9,
+            duration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOutBack,
+            child: Icon(
+              destination.icon,
+              size: 22,
+              color: selected ? C.ink : C.inkMuted,
+            ),
           ),
         ),
       ),

@@ -26,7 +26,8 @@ class TripDetailScreen extends ConsumerWidget {
       backgroundColor: C.ground,
       body: SafeArea(
         child: tripsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator(color: C.orange)),
+          loading: () =>
+              const Center(child: CircularProgressIndicator(color: C.orange)),
           error: (_, _) => _MissingTrip(
             title: 'Gagal memuat detail trip.',
             subtitle: 'Tarik ke bawah di daftar ritase untuk mencoba lagi.',
@@ -36,26 +37,18 @@ class TripDetailScreen extends ConsumerWidget {
             if (trip == null) {
               return const _MissingTrip(
                 title: 'Ritase tidak ditemukan.',
-                subtitle: 'Data mungkin sudah berganti atau belum dimuat ulang.',
+                subtitle:
+                    'Data mungkin sudah berganti atau belum dimuat ulang.',
               );
             }
             return PageFrame(
               padding: const EdgeInsets.fromLTRB(S.page, S.xxl, S.page, 48),
               children: [
-                Stagger(
-                  index: 0,
-                  child: _Header(trip: trip),
-                ),
+                Stagger(index: 0, child: _Header(trip: trip)),
                 const Gap(),
-                Stagger(
-                  index: 1,
-                  child: _CheckpointCard(trip: trip),
-                ),
+                Stagger(index: 1, child: _CheckpointCard(trip: trip)),
                 const Gap(),
-                Stagger(
-                  index: 2,
-                  child: _DriverCard(trip: trip),
-                ),
+                Stagger(index: 2, child: _DriverCard(trip: trip)),
               ],
             );
           },
@@ -153,10 +146,14 @@ class _CheckpointCard extends StatelessWidget {
     final devOut = trip.actualOutpool != null ? trip.devOutpool : null;
     final devUnl = trip.actualUnloading != null ? trip.devUnloading : null;
 
-    final outpoolNote = trip.actualOutpool == null ? '' : (devOut != null ? fmtDev(devOut) : 'Tercatat');
+    final outpoolNote = trip.actualOutpool == null
+        ? ''
+        : (devOut != null ? fmtDev(devOut) : 'Tercatat');
     final inPdcNote = trip.actualInPdc == null
         ? ''
-        : (trip.loadingMinutes != null ? '${trip.loadingMinutes} mnt loading' : 'Tiba di PDC');
+        : (trip.loadingMinutes != null
+              ? '${trip.loadingMinutes} mnt loading'
+              : 'Tiba di PDC');
     final outPdcNote = trip.actualOutPdc == null ? '' : 'Selesai muat';
     final unloadingNote = trip.actualUnloading == null
         ? 'Estimasi'
@@ -211,7 +208,9 @@ class _CheckpointCard extends StatelessWidget {
         desc: 'Bongkar di ${trip.to}',
         time: unloadingTime,
         note: unloadingNote,
-        noteColor: trip.actualUnloading != null ? _devColor(devUnl) : C.inkMuted,
+        noteColor: trip.actualUnloading != null
+            ? _devColor(devUnl)
+            : C.inkMuted,
         done: trip.actualUnloading != null,
       ),
     ];
@@ -228,7 +227,9 @@ class _CheckpointCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text('Status Checkpoint', style: AppText.titleLg)),
+              Expanded(
+                child: Text('Status Checkpoint', style: AppText.titleLg),
+              ),
               Text(
                 'Tahap ${trip.stage}/4',
                 style: AppText.num(AppText.labelMd).copyWith(color: C.inkMuted),
@@ -237,11 +238,15 @@ class _CheckpointCard extends StatelessWidget {
           ),
           const SizedBox(height: S.lg),
           for (var i = 0; i < steps.length; i++)
-            _TimelineRow(
-              step: steps[i],
-              isCurrent: i == current,
-              last: i == steps.length - 1,
-              connectorDone: steps[i].done,
+            Stagger(
+              index: 2 + i,
+              begin: 0.02,
+              child: _TimelineRow(
+                step: steps[i],
+                isCurrent: i == current,
+                last: i == steps.length - 1,
+                connectorDone: steps[i].done,
+              ),
             ),
         ],
       ),
@@ -272,16 +277,22 @@ class _TimelineRow extends StatelessWidget {
       decoration: BoxDecoration(
         color: active ? C.orangeTint : C.surfaceContainer,
         borderRadius: BorderRadius.circular(R.md),
-        border: isCurrent ? Border.all(color: C.orange.withValues(alpha: 0.45), width: 2) : null,
+        border: isCurrent
+            ? Border.all(color: C.orange.withValues(alpha: 0.45), width: 2)
+            : null,
       ),
-      child: Icon(step.icon, size: 20, color: active ? C.orangeDark : C.inkMuted),
+      child: Icon(
+        step.icon,
+        size: 20,
+        color: active ? C.orangeDark : C.inkMuted,
+      ),
     );
 
     final timeColor = step.done
         ? C.ink
         : isCurrent
-            ? C.orangeDark
-            : C.inkSubtle;
+        ? C.orangeDark
+        : C.inkSubtle;
 
     return IntrinsicHeight(
       child: Row(
@@ -297,7 +308,9 @@ class _TimelineRow extends StatelessWidget {
                     child: Center(
                       child: Container(
                         width: 2,
-                        color: connectorDone ? C.orange.withValues(alpha: 0.3) : C.outline,
+                        color: connectorDone
+                            ? C.orange.withValues(alpha: 0.3)
+                            : C.outline,
                       ),
                     ),
                   )
@@ -315,12 +328,16 @@ class _TimelineRow extends StatelessWidget {
                 children: [
                   Text(
                     step.title,
-                    style: AppText.titleMd.copyWith(color: active ? C.ink : C.inkSubtle),
+                    style: AppText.titleMd.copyWith(
+                      color: active ? C.ink : C.inkSubtle,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     step.desc,
-                    style: AppText.bodyMd.copyWith(color: active ? C.inkMuted : C.inkSubtle),
+                    style: AppText.bodyMd.copyWith(
+                      color: active ? C.inkMuted : C.inkSubtle,
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -338,18 +355,16 @@ class _TimelineRow extends StatelessWidget {
                 children: [
                   Text(
                     step.time,
-                    style: AppText.num(AppText.bodyMd).copyWith(
-                      color: timeColor,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: AppText.num(
+                      AppText.bodyMd,
+                    ).copyWith(color: timeColor, fontWeight: FontWeight.w600),
                   ),
                   if (step.note.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       step.note,
-                      style: AppText.num(AppText.labelSm).copyWith(
-                        color: step.noteColor ?? C.inkMuted,
-                      ),
+                      style: AppText.num(AppText.labelSm)
+                          .copyWith(color: step.noteColor ?? C.inkMuted),
                       textAlign: TextAlign.right,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -414,10 +429,16 @@ class _DriverCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(trip.driver, style: AppText.titleMd, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      trip.driver,
+                      style: AppText.titleMd,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     Text(
                       '${trip.nopol} · Area ${trip.area}',
-                      style: AppText.num(AppText.bodyMd).copyWith(color: C.inkMuted),
+                      style: AppText.num(AppText.bodyMd)
+                          .copyWith(color: C.inkMuted),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -429,7 +450,9 @@ class _DriverCard extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    check?.hasil == 'OK' ? LucideIcons.circleCheck : LucideIcons.circleAlert,
+                    check?.hasil == 'OK'
+                        ? LucideIcons.circleCheck
+                        : LucideIcons.circleAlert,
                     size: 16,
                     color: tenkoColor,
                   ),
@@ -457,7 +480,9 @@ class _DriverCard extends ConsumerWidget {
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('Nomor telepon ${trip.driver} belum tersedia di data monitoring.'),
+                  content: Text(
+                    'Nomor telepon ${trip.driver} belum tersedia di data monitoring.',
+                  ),
                   duration: const Duration(seconds: 2),
                 ),
               );
@@ -489,7 +514,11 @@ class _MissingTrip extends StatelessWidget {
               children: [
                 const Icon(LucideIcons.truck, size: 28, color: C.inkMuted),
                 const SizedBox(height: S.md),
-                Text(title, style: AppText.titleMd, textAlign: TextAlign.center),
+                Text(
+                  title,
+                  style: AppText.titleMd,
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 4),
                 Text(
                   subtitle,

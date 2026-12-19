@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/motion.dart';
 import '../core/theme.dart';
 
 Tone statusTone(String status) => switch (status) {
-      'SELESAI' => Tone.success,
-      'DI_TUJUAN' => Tone.info,
-      'LOADING' => Tone.warning,
-      'MENUNGGU' => Tone.neutral,
-      'BERANGKAT' => Tone.orange,
-      _ => Tone.neutral,
-    };
+  'SELESAI' => Tone.success,
+  'DI_TUJUAN' => Tone.info,
+  'LOADING' => Tone.warning,
+  'MENUNGGU' => Tone.neutral,
+  'BERANGKAT' => Tone.orange,
+  _ => Tone.neutral,
+};
 
 String statusLabel(String status) => status.replaceAll('_', ' ');
 
@@ -24,7 +25,11 @@ class StatusPill extends StatelessWidget {
   });
 
   factory StatusPill.status(String status, {bool onOrange = false}) =>
-      StatusPill(label: statusLabel(status), tone: statusTone(status), onOrange: onOrange);
+      StatusPill(
+        label: statusLabel(status),
+        tone: statusTone(status),
+        onOrange: onOrange,
+      );
 
   final String label;
   final Tone tone;
@@ -106,9 +111,15 @@ class FilterChips extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: S.sm),
               child: Pressable(
-                onTap: () => onChanged(option),
+                scale: 0.93,
+                onTap: () {
+                  if (value != option) HapticFeedback.selectionClick();
+                  onChanged(option);
+                },
                 child: AnimatedContainer(
-                  duration: reduced ? Duration.zero : Motion.state,
+                  duration: reduced
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
                   curve: Curves.easeOut,
                   padding: EdgeInsets.symmetric(
                     horizontal: compact ? S.md : S.lg,
@@ -119,11 +130,16 @@ class FilterChips extends StatelessWidget {
                     borderRadius: BorderRadius.circular(R.pill),
                     boxShadow: value == option ? null : Shadows.subtle,
                   ),
-                  child: Text(
-                    option,
-                    style: (compact ? AppText.labelSm : AppText.labelMd).copyWith(
-                      color: value == option ? C.surface : C.inkMuted,
-                    ),
+                  child: AnimatedDefaultTextStyle(
+                    duration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    style: (compact ? AppText.labelSm : AppText.labelMd)
+                        .copyWith(
+                          color: value == option ? C.surface : C.inkMuted,
+                        ),
+                    child: Text(option),
                   ),
                 ),
               ),

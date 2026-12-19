@@ -47,22 +47,37 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(path: '/eco', builder: (context, state) => const EcoScreen()),
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) => AppShell(navigationShell: navigationShell),
+      StatefulShellRoute(
+        builder: (context, state, navigationShell) =>
+            AppShell(navigationShell: navigationShell),
+        navigatorContainerBuilder: (context, navigationShell, children) =>
+            AnimatedBranchContainer(
+              navigationShell: navigationShell,
+              children: children,
+            ),
         branches: [
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
+              GoRoute(
+                path: '/',
+                builder: (context, state) => const HomeScreen(),
+              ),
             ],
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/liveview', builder: (context, state) => const LiveviewScreen()),
+              GoRoute(
+                path: '/liveview',
+                builder: (context, state) => const LiveviewScreen(),
+              ),
             ],
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/tenko', builder: (context, state) => const TenkoScreen()),
+              GoRoute(
+                path: '/tenko',
+                builder: (context, state) => const TenkoScreen(),
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -74,7 +89,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: ':id',
                     parentNavigatorKey: _rootKey,
-                    builder: (context, state) => TripDetailScreen(tripId: state.pathParameters['id'] ?? ''),
+                    builder: (context, state) => TripDetailScreen(
+                      tripId: state.pathParameters['id'] ?? '',
+                    ),
                   ),
                 ],
               ),
@@ -82,7 +99,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/profil', builder: (context, state) => const ProfileScreen()),
+              GoRoute(
+                path: '/profil',
+                builder: (context, state) => const ProfileScreen(),
+              ),
             ],
           ),
         ],

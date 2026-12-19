@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/motion.dart';
 import '../core/theme.dart';
 
 /// Kerangka halaman: lebar maksimum 430 (desain 390), margin 20,
@@ -23,7 +24,9 @@ class PageFrame extends StatelessWidget {
     final list = ListView(
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: padding ?? const EdgeInsets.fromLTRB(S.page, S.xxl, S.page, S.bottomBar),
+      padding:
+          padding ??
+          const EdgeInsets.fromLTRB(S.page, S.xxl, S.page, S.bottomBar),
       children: children,
     );
 
@@ -76,16 +79,49 @@ class PageHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (leading != null) ...[
-          leading!,
-          const SizedBox(width: S.md),
-        ],
+        if (leading != null) ...[leading!, const SizedBox(width: S.md)],
         Expanded(child: text),
         if (trailing != null) ...[
           const SizedBox(width: S.md),
           Padding(padding: const EdgeInsets.only(top: 4), child: trailing!),
         ],
       ],
+    );
+  }
+}
+
+/// Transisi halus saat konten async berganti (skeleton → data / error).
+/// Anak harus punya key berbeda per state agar AnimatedSwitcher bekerja.
+class SwitchFade extends StatelessWidget {
+  const SwitchFade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = Motion.reduced(context);
+    return AnimatedSwitcher(
+      duration: reduced ? Duration.zero : Motion.enter,
+      reverseDuration: reduced
+          ? Duration.zero
+          : const Duration(milliseconds: 160),
+      switchInCurve: Motion.curve,
+      switchOutCurve: Curves.easeIn,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.03),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: child,
     );
   }
 }

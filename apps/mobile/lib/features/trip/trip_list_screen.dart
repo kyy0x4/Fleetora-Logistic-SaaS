@@ -50,115 +50,149 @@ class _TripListScreenState extends ConsumerState<TripListScreen> {
         child: PageFrame(
           onRefresh: _refresh,
           children: [
-            tripsAsync.when(
-              loading: () => const _TripsSkeleton(),
-              error: (_, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  StaggeredTitleWithCount(title: 'Riwayat Ritase', count: null),
-                  const Gap(),
-                  AppCard(
-                    child: Column(
-                      children: [
-                        const Icon(LucideIcons.wifiOff, size: 28, color: C.inkMuted),
-                        const SizedBox(height: S.md),
-                        Text('Gagal memuat riwayat ritase.', style: AppText.titleMd),
-                        const SizedBox(height: 4),
-                        Text('Tarik ke bawah untuk mencoba lagi.', style: AppText.bodyMd.copyWith(color: C.inkMuted)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              data: (all) {
-                final q = _search.text.trim().toLowerCase();
-                final visible = all.where((t) {
-                  final byStatus = _filter == 'Semua' || t.status == _filter.toUpperCase();
-                  final haystack = '${t.nopol} ${t.driver} ${t.pdcMuat} ${t.pdcBongkar} ${t.ritase} ${t.area}'.toLowerCase();
-                  return byStatus && (q.isEmpty || haystack.contains(q));
-                }).toList();
-                final activeCount = all.where((t) => !t.isDone).length;
-                final featured = visible.where((t) => !t.isDone).firstOrNull ?? visible.firstOrNull;
-                final rest = featured == null
-                    ? visible
-                    : visible.where((t) => !identical(t, featured)).toList();
-
-                return Column(
+            SwitchFade(
+              child: tripsAsync.when(
+                loading: () =>
+                    const _TripsSkeleton(key: ValueKey('trips-loading')),
+                error: (_, _) => Column(
+                  key: const ValueKey('trips-error'),
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Stagger(
-                      index: 0,
-                      child: Row(
+                    StaggeredTitleWithCount(
+                      title: 'Riwayat Ritase',
+                      count: null,
+                    ),
+                    const Gap(),
+                    AppCard(
+                      child: Column(
                         children: [
-                          Expanded(child: Text('Riwayat Ritase', style: AppText.displayLgMobile)),
-                          MetaPill(text: '$activeCount aktif'),
+                          const Icon(
+                            LucideIcons.wifiOff,
+                            size: 28,
+                            color: C.inkMuted,
+                          ),
+                          const SizedBox(height: S.md),
+                          Text(
+                            'Gagal memuat riwayat ritase.',
+                            style: AppText.titleMd,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Tarik ke bawah untuk mencoba lagi.',
+                            style: AppText.bodyMd.copyWith(color: C.inkMuted),
+                          ),
                         ],
                       ),
                     ),
-                    const Gap(),
+                  ],
+                ),
+                data: (all) {
+                  final q = _search.text.trim().toLowerCase();
+                  final visible = all.where((t) {
+                    final byStatus =
+                        _filter == 'Semua' || t.status == _filter.toUpperCase();
+                    final haystack =
+                        '${t.nopol} ${t.driver} ${t.pdcMuat} ${t.pdcBongkar} ${t.ritase} ${t.area}'
+                            .toLowerCase();
+                    return byStatus && (q.isEmpty || haystack.contains(q));
+                  }).toList();
+                  final activeCount = all.where((t) => !t.isDone).length;
+                  final featured =
+                      visible.where((t) => !t.isDone).firstOrNull ??
+                      visible.firstOrNull;
+                  final rest = featured == null
+                      ? visible
+                      : visible.where((t) => !identical(t, featured)).toList();
 
-                    Stagger(
-                      index: 1,
-                      child: SearchPill(
-                        controller: _search,
-                        hint: 'Cari plat, driver, PDC…',
-                        onChanged: (_) => setState(() {}),
-                        onTrailing: () => setState(() => _search.clear()),
-                        trailingIcon: LucideIcons.eraser,
-                        trailingTooltip: 'Bersihkan pencarian',
-                      ),
-                    ),
-                    const SizedBox(height: S.md),
-
-                    Stagger(
-                      index: 2,
-                      child: FilterChips(
-                        options: _filters,
-                        value: _filter,
-                        onChanged: (v) => setState(() => _filter = v),
-                      ),
-                    ),
-                    const Gap(),
-
-                    if (visible.isEmpty)
-                      AppCard(
-                        child: Column(
+                  return Column(
+                    key: const ValueKey('trips-data'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Stagger(
+                        index: 0,
+                        child: Row(
                           children: [
-                            const Icon(LucideIcons.searchX, size: 28, color: C.inkMuted),
-                            const SizedBox(height: S.sm),
-                            Text(
-                              'Tidak ada ritase yang cocok dengan pencarian/filter.',
-                              textAlign: TextAlign.center,
-                              style: AppText.bodyMd.copyWith(color: C.inkMuted),
+                            Expanded(
+                              child: Text(
+                                'Riwayat Ritase',
+                                style: AppText.displayLgMobile,
+                              ),
                             ),
+                            MetaPill(text: '$activeCount aktif'),
                           ],
                         ),
                       ),
+                      const Gap(),
 
-                    if (featured != null)
                       Stagger(
-                        index: 3,
-                        child: _FeaturedTripCard(
-                          trip: featured,
-                          onTap: () => context.push('/trip/${featured.id}'),
+                        index: 1,
+                        child: SearchPill(
+                          controller: _search,
+                          hint: 'Cari plat, driver, PDC…',
+                          onChanged: (_) => setState(() {}),
+                          onTrailing: () => setState(() => _search.clear()),
+                          trailingIcon: LucideIcons.eraser,
+                          trailingTooltip: 'Bersihkan pencarian',
                         ),
                       ),
+                      const SizedBox(height: S.md),
 
-                    for (var i = 0; i < rest.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(top: S.md),
-                        child: Stagger(
-                          index: 4 + i,
-                          begin: 0.02,
-                          child: _TripCard(
-                            trip: rest[i],
-                            onTap: () => context.push('/trip/${rest[i].id}'),
+                      Stagger(
+                        index: 2,
+                        child: FilterChips(
+                          options: _filters,
+                          value: _filter,
+                          onChanged: (v) => setState(() => _filter = v),
+                        ),
+                      ),
+                      const Gap(),
+
+                      if (visible.isEmpty)
+                        AppCard(
+                          child: Column(
+                            children: [
+                              const Icon(
+                                LucideIcons.searchX,
+                                size: 28,
+                                color: C.inkMuted,
+                              ),
+                              const SizedBox(height: S.sm),
+                              Text(
+                                'Tidak ada ritase yang cocok dengan pencarian/filter.',
+                                textAlign: TextAlign.center,
+                                style: AppText.bodyMd.copyWith(
+                                  color: C.inkMuted,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                  ],
-                );
-              },
+
+                      if (featured != null)
+                        Stagger(
+                          index: 3,
+                          child: _FeaturedTripCard(
+                            trip: featured,
+                            onTap: () => context.push('/trip/${featured.id}'),
+                          ),
+                        ),
+
+                      for (var i = 0; i < rest.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(top: S.md),
+                          child: Stagger(
+                            index: 4 + i,
+                            begin: 0.02,
+                            child: _TripCard(
+                              trip: rest[i],
+                              onTap: () => context.push('/trip/${rest[i].id}'),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ],
         ),
@@ -309,14 +343,17 @@ class _TripCard extends StatelessWidget {
 }
 
 class _TripsSkeleton extends StatelessWidget {
-  const _TripsSkeleton();
+  const _TripsSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
     Widget box(double h) => Container(
-          height: h,
-          decoration: BoxDecoration(color: C.surfaceContainer, borderRadius: BorderRadius.circular(R.xl)),
-        );
+      height: h,
+      decoration: BoxDecoration(
+        color: C.surfaceContainer,
+        borderRadius: BorderRadius.circular(R.xl),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

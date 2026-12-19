@@ -60,16 +60,34 @@ class SearchPill extends StatelessWidget {
                   ),
                 ),
               ),
-              if (controller.text.isNotEmpty)
-                IconButton(
-                  onPressed: () {
-                    controller.clear();
-                    onChanged?.call('');
-                  },
-                  icon: const Icon(LucideIcons.x, size: 16, color: C.inkMuted),
-                  tooltip: 'Hapus pencarian',
-                  visualDensity: VisualDensity.compact,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween(begin: 0.7, end: 1.0).animate(animation),
+                    child: child,
+                  ),
                 ),
+                child: controller.text.isEmpty
+                    ? const SizedBox.shrink(key: ValueKey('clear-hidden'))
+                    : IconButton(
+                        key: const ValueKey('clear-visible'),
+                        onPressed: () {
+                          controller.clear();
+                          onChanged?.call('');
+                        },
+                        icon: const Icon(
+                          LucideIcons.x,
+                          size: 16,
+                          color: C.inkMuted,
+                        ),
+                        tooltip: 'Hapus pencarian',
+                        visualDensity: VisualDensity.compact,
+                      ),
+              ),
               IconButton(
                 onPressed: onTrailing,
                 icon: Icon(trailingIcon, size: 18, color: C.inkMuted),

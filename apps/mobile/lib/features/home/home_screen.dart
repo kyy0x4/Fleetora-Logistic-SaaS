@@ -40,7 +40,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _refresh() async {
     refreshAll(ref);
     try {
-      await Future.wait([ref.read(homeProvider.future), ref.read(tripsProvider.future)]);
+      await Future.wait([
+        ref.read(homeProvider.future),
+        ref.read(tripsProvider.future),
+      ]);
     } catch (_) {
       // Biarkan FutureProvider menampilkan state error-nya.
     }
@@ -50,15 +53,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final q = _search.text.trim().toLowerCase();
     final list = all.where((t) {
       final byStatus = _status == 'Semua' || t.status == _status.toUpperCase();
-      final haystack = '${t.nopol} ${t.driver} ${t.pdcBongkar} ${t.pdcMuat} ${t.ritase} ${t.area}'.toLowerCase();
+      final haystack =
+          '${t.nopol} ${t.driver} ${t.pdcBongkar} ${t.pdcMuat} ${t.ritase} ${t.area}'
+              .toLowerCase();
       return byStatus && (q.isEmpty || haystack.contains(q));
     }).toList();
 
     if (_sort == 'Nopol A–Z') {
       list.sort((a, b) => a.nopol.compareTo(b.nopol));
     } else if (_sort == 'Status') {
-      const order = ['BERANGKAT', 'DI_TUJUAN', 'LOADING', 'MENUNGGU', 'SELESAI'];
-      list.sort((a, b) => order.indexOf(a.status).compareTo(order.indexOf(b.status)));
+      const order = [
+        'BERANGKAT',
+        'DI_TUJUAN',
+        'LOADING',
+        'MENUNGGU',
+        'SELESAI',
+      ];
+      list.sort(
+        (a, b) => order.indexOf(a.status).compareTo(order.indexOf(b.status)),
+      );
     }
     return list;
   }
@@ -78,16 +91,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   Navigator.of(ctx).pop();
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: S.lg, vertical: S.md),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: S.lg,
+                    vertical: S.md,
+                  ),
                   decoration: BoxDecoration(
                     color: _sort == option ? C.orangeTint : C.surface,
                     borderRadius: BorderRadius.circular(R.md),
-                    border: Border.all(color: _sort == option ? C.orange : C.outline),
+                    border: Border.all(
+                      color: _sort == option ? C.orange : C.outline,
+                    ),
                   ),
                   child: Row(
                     children: [
                       Expanded(child: Text(option, style: AppText.titleMd)),
-                      if (_sort == option) const Icon(LucideIcons.check, size: 18, color: C.orangeDark),
+                      if (_sort == option)
+                        const Icon(
+                          LucideIcons.check,
+                          size: 18,
+                          color: C.orangeDark,
+                        ),
                     ],
                   ),
                 ),
@@ -203,75 +226,84 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             const Gap(),
 
-            homeAsync.when(
-              loading: () => const _HomeSkeleton(),
-              error: (_, _) => _ErrorCard(onRetry: _refresh),
-              data: (home) {
-                final all = tripsAsync.asData?.value ?? const <Trip>[];
-                final visible = _applyFilter(all);
-                final featured = visible.where((t) => !t.isDone).firstOrNull ?? visible.firstOrNull;
-                final rest = featured == null
-                    ? visible
-                    : visible.where((t) => !identical(t, featured)).toList();
+            SwitchFade(
+              child: homeAsync.when(
+                loading: () =>
+                    const _HomeSkeleton(key: ValueKey('home-loading')),
+                error: (_, _) => _ErrorCard(
+                  key: const ValueKey('home-error'),
+                  onRetry: _refresh,
+                ),
+                data: (home) {
+                  final all = tripsAsync.asData?.value ?? const <Trip>[];
+                  final visible = _applyFilter(all);
+                  final featured =
+                      visible.where((t) => !t.isDone).firstOrNull ??
+                      visible.firstOrNull;
+                  final rest = featured == null
+                      ? visible
+                      : visible.where((t) => !identical(t, featured)).toList();
 
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (featured != null)
-                      Stagger(
-                        index: 3,
-                        child: _FeaturedTripCard(
-                          trip: featured,
-                          onTap: () => context.push('/trip/${featured.id}'),
-                        ),
-                      )
-                    else
-                      Stagger(
-                        index: 3,
-                        child: AppCard(
-                          child: Text(
-                            'Belum ada ritase aktif untuk filter ini.',
-                            textAlign: TextAlign.center,
-                            style: AppText.bodyMd.copyWith(color: C.inkMuted),
+                  return Column(
+                    key: const ValueKey('home-data'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (featured != null)
+                        Stagger(
+                          index: 3,
+                          child: _FeaturedTripCard(
+                            trip: featured,
+                            onTap: () => context.push('/trip/${featured.id}'),
                           ),
-                        ),
-                      ),
-                    const Gap(),
-
-                    Stagger(
-                      index: 4,
-                      child: _StatGrid(home: home),
-                    ),
-
-                    if (rest.isNotEmpty) ...[
-                      const Gap(),
-                      Stagger(
-                        index: 5,
-                        child: SectionTitle(
-                          text: 'Ritase Lainnya',
-                          trailing: Text(
-                            '${visible.length} ritase',
-                            style: AppText.labelSm.copyWith(color: C.inkMuted),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: S.md),
-                      for (var i = 0; i < rest.length; i++)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: S.md),
-                          child: Stagger(
-                            index: 6 + i,
-                            begin: 0.02,
-                            child: _CompactTripCard(
-                              trip: rest[i],
-                              onTap: () => context.push('/trip/${rest[i].id}'),
+                        )
+                      else
+                        Stagger(
+                          index: 3,
+                          child: AppCard(
+                            child: Text(
+                              'Belum ada ritase aktif untuk filter ini.',
+                              textAlign: TextAlign.center,
+                              style: AppText.bodyMd.copyWith(color: C.inkMuted),
                             ),
                           ),
                         ),
+                      const Gap(),
+
+                      Stagger(index: 4, child: _StatGrid(home: home)),
+
+                      if (rest.isNotEmpty) ...[
+                        const Gap(),
+                        Stagger(
+                          index: 5,
+                          child: SectionTitle(
+                            text: 'Ritase Lainnya',
+                            trailing: Text(
+                              '${visible.length} ritase',
+                              style: AppText.labelSm.copyWith(
+                                color: C.inkMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: S.md),
+                        for (var i = 0; i < rest.length; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: S.md),
+                            child: Stagger(
+                              index: 6 + i,
+                              begin: 0.02,
+                              child: _CompactTripCard(
+                                trip: rest[i],
+                                onTap: () =>
+                                    context.push('/trip/${rest[i].id}'),
+                              ),
+                            ),
+                          ),
+                      ],
                     ],
-                  ],
-                );
-              },
+                  );
+                },
+              ),
             ),
 
             const Gap(height: S.xl),
@@ -342,7 +374,8 @@ class _BellButton extends StatelessWidget {
                   ),
                   child: Text(
                     count > 9 ? '9+' : '$count',
-                    style: AppText.num(AppText.labelSm).copyWith(color: C.surface, fontSize: 11),
+                    style: AppText.num(AppText.labelSm)
+                        .copyWith(color: C.surface, fontSize: 11),
                   ),
                 ),
               ),
@@ -361,7 +394,9 @@ class _FeaturedTripCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final eta = trip.planUnloading != null ? ' · ETA ${fmtTime(trip.planUnloading)}' : '';
+    final eta = trip.planUnloading != null
+        ? ' · ETA ${fmtTime(trip.planUnloading)}'
+        : '';
     final date = fmtDate(trip.tanggal);
 
     return AppCard(
@@ -376,8 +411,15 @@ class _FeaturedTripCard extends StatelessWidget {
               Container(
                 width: 48,
                 height: 48,
-                decoration: const BoxDecoration(shape: BoxShape.circle, color: C.surface),
-                child: const Icon(LucideIcons.truck, size: 22, color: C.orangeDark),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: C.surface,
+                ),
+                child: const Icon(
+                  LucideIcons.truck,
+                  size: 22,
+                  color: C.orangeDark,
+                ),
               ),
               const SizedBox(width: S.md),
               Expanded(
@@ -385,7 +427,12 @@ class _FeaturedTripCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(trip.nopol, style: AppText.num(AppText.titleLg)),
-                    Text('${trip.driver} · Area ${trip.area}', style: AppText.bodyMd, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      '${trip.driver} · Area ${trip.area}',
+                      style: AppText.bodyMd,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
@@ -458,9 +505,21 @@ class _StatGrid extends StatelessWidget {
 
     return Column(
       children: [
-        Row(children: [Expanded(child: tiles[0]), const SizedBox(width: S.md), Expanded(child: tiles[1])]),
+        Row(
+          children: [
+            Expanded(child: tiles[0]),
+            const SizedBox(width: S.md),
+            Expanded(child: tiles[1]),
+          ],
+        ),
         const SizedBox(height: S.md),
-        Row(children: [Expanded(child: tiles[2]), const SizedBox(width: S.md), Expanded(child: tiles[3])]),
+        Row(
+          children: [
+            Expanded(child: tiles[2]),
+            const SizedBox(width: S.md),
+            Expanded(child: tiles[3]),
+          ],
+        ),
       ],
     );
   }
@@ -483,7 +542,9 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = small ? AppText.num(AppText.headlineLg) : AppText.num(AppText.displayLgMobile);
+    final style = small
+        ? AppText.num(AppText.headlineLg)
+        : AppText.num(AppText.displayLgMobile);
     return AppCard(
       color: highlight ? C.orange : C.surface,
       padding: const EdgeInsets.all(S.lg),
@@ -514,7 +575,9 @@ class _StatTile extends StatelessWidget {
             ),
             Text(
               label,
-              style: AppText.bodyMd.copyWith(color: highlight ? C.ink : C.inkMuted),
+              style: AppText.bodyMd.copyWith(
+                color: highlight ? C.ink : C.inkMuted,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -567,7 +630,8 @@ class _CompactTripCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   '${trip.from} · ${fmtDate(trip.tanggal)}',
-                  style: AppText.num(AppText.labelSm).copyWith(color: C.inkMuted),
+                  style: AppText.num(AppText.labelSm)
+                      .copyWith(color: C.inkMuted),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -587,29 +651,44 @@ class _CompactTripCard extends StatelessWidget {
 }
 
 class _HomeSkeleton extends StatelessWidget {
-  const _HomeSkeleton();
+  const _HomeSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
     Widget box(double h, [double r = R.xl]) => Container(
-          height: h,
-          decoration: BoxDecoration(color: C.surfaceContainer, borderRadius: BorderRadius.circular(r)),
-        );
+      height: h,
+      decoration: BoxDecoration(
+        color: C.surfaceContainer,
+        borderRadius: BorderRadius.circular(r),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         box(190),
         const SizedBox(height: S.xl),
-        Row(children: [Expanded(child: box(110)), const SizedBox(width: S.md), Expanded(child: box(110))]),
+        Row(
+          children: [
+            Expanded(child: box(110)),
+            const SizedBox(width: S.md),
+            Expanded(child: box(110)),
+          ],
+        ),
         const SizedBox(height: S.md),
-        Row(children: [Expanded(child: box(110)), const SizedBox(width: S.md), Expanded(child: box(110))]),
+        Row(
+          children: [
+            Expanded(child: box(110)),
+            const SizedBox(width: S.md),
+            Expanded(child: box(110)),
+          ],
+        ),
       ],
     );
   }
 }
 
 class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({required this.onRetry});
+  const _ErrorCard({super.key, required this.onRetry});
   final Future<void> Function() onRetry;
 
   @override
@@ -619,7 +698,11 @@ class _ErrorCard extends StatelessWidget {
         children: [
           const Icon(LucideIcons.wifiOff, size: 28, color: C.inkMuted),
           const SizedBox(height: S.md),
-          Text('Gagal memuat data dari server.', style: AppText.titleMd, textAlign: TextAlign.center),
+          Text(
+            'Gagal memuat data dari server.',
+            style: AppText.titleMd,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 4),
           Text(
             'Periksa koneksi internet Anda, lalu coba lagi.',
@@ -672,7 +755,10 @@ class _NoticeRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: AppText.titleMd),
-                  Text(subtitle, style: AppText.bodyMd.copyWith(color: C.inkMuted)),
+                  Text(
+                    subtitle,
+                    style: AppText.bodyMd.copyWith(color: C.inkMuted),
+                  ),
                 ],
               ),
             ),

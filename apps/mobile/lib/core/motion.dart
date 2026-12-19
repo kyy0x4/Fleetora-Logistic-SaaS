@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import 'theme.dart';
@@ -45,7 +46,13 @@ class Stagger extends StatelessWidget {
     return child
         .animate()
         .fadeIn(duration: Motion.enter, curve: Motion.curve, delay: delay)
-        .slideY(begin: begin, end: 0, duration: Motion.enter, curve: Motion.curve, delay: delay);
+        .slideY(
+          begin: begin,
+          end: 0,
+          duration: Motion.enter,
+          curve: Motion.curve,
+          delay: delay,
+        );
   }
 }
 
@@ -56,8 +63,9 @@ class Pressable extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.scale = 0.985,
+    this.scale = 0.97,
     this.borderRadius = R.pill,
+    this.haptic = false,
   });
 
   final Widget child;
@@ -65,6 +73,9 @@ class Pressable extends StatefulWidget {
   final VoidCallback? onLongPress;
   final double scale;
   final double borderRadius;
+
+  /// Getaran halus saat ditekan (pilihan chip/tab/menu).
+  final bool haptic;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -79,14 +90,21 @@ class _PressableState extends State<Pressable> {
     final reduced = Motion.reduced(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
+      onTap: widget.onTap == null
+          ? null
+          : () {
+              if (widget.haptic) HapticFeedback.selectionClick();
+              widget.onTap!();
+            },
       onLongPress: widget.onLongPress,
       onTapDown: (_) => setState(() => _down = true),
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
       child: AnimatedScale(
         scale: _down && !reduced ? widget.scale : 1,
-        duration: reduced ? Duration.zero : Motion.state,
+        duration: reduced
+            ? Duration.zero
+            : Duration(milliseconds: _down ? 90 : 190),
         curve: Curves.easeOut,
         child: widget.child,
       ),

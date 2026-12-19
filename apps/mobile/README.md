@@ -45,6 +45,22 @@ flutter run \
 
 Tanpa dart-define aplikasi tetap jalan dalam mode demo (data contoh lokal).
 
+## Preview cepat di browser (tanpa build APK)
+
+Platform `web/` disertakan khusus untuk preview UI/animasi di browser (HP
+maupun desktop) sebelum build APK:
+
+```bash
+set -a; source ../web/.env.local; set +a
+flutter run -d web-server --web-port=8090 --web-hostname=0.0.0.0 \
+  --dart-define=SUPABASE_URL=$VITE_SUPABASE_URL \
+  --dart-define=SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
+```
+
+Buka `http://127.0.0.1:8090` di Mac atau `http://<IP-LAN-Mac>:8090` dari HP
+di Wi-Fi yang sama. Ini server debug Flutter (bukan APK release), jadi login
+kredensial live dan tombol **Mode demo** sama-sama bisa dicoba.
+
 ## Build APK
 
 ```bash
@@ -77,6 +93,11 @@ karena template Flutter hanya menaruhnya di manifest debug.
 ## Catatan
 
 - Semua animasi menghormati `MediaQuery.disableAnimations` (reduced motion).
+- Edge-to-edge Android: tab bar kaca menambah `MediaQuery.viewPadding.bottom`
+  agar tidak tertutup navigation bar sistem (3 tombol/gestur); perpindahan tab
+  memakai fade + slide arah tab (`AnimatedBranchContainer` di `app_shell.dart`),
+  press/haptic di `Pressable` + chip, transisi skeleton→data `SwitchFade`, dan
+  bar Pareto tumbuh berurutan (`ProgressBar` `delay`).
 - Liveview real-time menunggu ingestion GPS trial (belum ada tabel telemetri);
   peta saat ini ilustratif dan diberi catatan di sheet.
 - Login dengan kredensial benar belum teruji oleh agen (password user tidak diketahui).
